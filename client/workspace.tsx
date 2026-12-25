@@ -1,3 +1,4 @@
+import { Profile, ExportButton } from './profile'
 import { useState, useEffect, useLayoutEffect } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
@@ -7,6 +8,7 @@ import {
   ChevronLeft,
   Plus,
   ArrowRight,
+  ArrowUpRight,
   CalendarDays,
   CopyPlus,
   Clock,
@@ -33,7 +35,7 @@ import {
   Dialog,
   Alert,
 } from './ui'
-import { Illustration, cover } from './visual'
+import { Illustration, cover, Ring } from './visual'
 import './styles/workspace.css'
 type Position = { href: string; id: string; scroll: number }
 // Each level keeps its own return point across assignment → queue → review.
@@ -61,7 +63,12 @@ function useReturn(ready: boolean) {
 }
 function Skeleton({ cards = false }: { cards?: boolean }) {
   return (
-    <div className={cards ? 'grid loading' : 'loading'} role="status" aria-label="Loading">
+    <div
+      className={cards ? 'grid loading' : 'loading'}
+      data-page-loading=""
+      role="status"
+      aria-label="Loading"
+    >
       {Array.from({ length: 6 }, (_, i) => (
         <div className={cards ? 'panel stack' : 'row'} key={i}>
           <i />
@@ -85,17 +92,17 @@ export function Deadline({
   const [value, set] = useState(a.deadlineAt),
     [err, fail] = useState('')
   return (
-    <Dialog title="Change deadline" close={close}>
+    <Dialog title="Edit deadline" close={close}>
       <div className="stack">
-        <p>
-          {a.title} · {a.count} submissions
-        </p>
+        <h3>{a.title}</h3>
         <small>Current deadline · {display(a.deadlineAt, a.zone)}</small>
-        <label>
-          New deadline · {a.zone}
-          <DueInput value={value} zone={a.zone} change={set} />
-        </label>
-        <small>Extending a closed assignment restores access through the original links.</small>
+        <DueInput value={value} zone={a.zone} change={set} />
+        <small>{a.zone}</small>
+        <div className="notice">
+          <Clock />
+          {a.count} candidate{a.count === 1 ? '' : 's'} can use their existing links until the new
+          deadline.
+        </div>
         <Alert>{err}</Alert>
         <button
           className="primary"
@@ -126,7 +133,7 @@ export function Deadline({
             }
           }}
         >
-          Save deadline
+          Update deadline <ArrowRight />
         </button>
       </div>
     </Dialog>
@@ -208,8 +215,9 @@ export function Home() {
             {todo === 1 ? '' : 's'} left to review
           </p>
         </div>
-        <Link className="button primary push" to="/assignments/new">
-          <Plus /> New<span className="desktop-word"> assignment</span>
+        <Link className="button primary push" aria-label="New assignment" to="/assignments/new">
+          <Plus />
+          <span className="desktop-word">New assignment</span>
         </Link>
       </div>
       <div className="filters row">
@@ -227,7 +235,7 @@ export function Home() {
               aria-pressed={s === filter}
               onClick={() => edit('filter', s === 'All' ? '' : s)}
             >
-              {s}
+              {s === 'Draft' ? 'Drafts' : s}
               <span>{data.filter((a) => s === 'All' || s === status(a)).length}</span>
             </button>
           ))}
@@ -288,6 +296,10 @@ export function Home() {
                     </button>
                     {live ? (
                       <>
+                        <button aria-label={'Share ' + a.title} onClick={() => sharing(a)}>
+                          <Link2 />
+                          Share link
+                        </button>
                         <Link to={'/a/' + a.slug} target="_blank">
                           <ExternalLink />
                           View public page
@@ -322,79 +334,32 @@ export function Home() {
                 <small className="row">
                   {live ? <CalendarDays /> : <Clock />}
                   {live && a.collects
-                    ? (state === 'Closed' ? 'Closed ' : 'Due ') + display(a.deadlineAt, a.zone)
+                    ? state === 'Closed'
+                      ? 'Closed ' + display(a.deadlineAt, a.zone).split(' · ')[0]
+                      : 'Due ' + display(a.deadlineAt, a.zone)
                     : live
                       ? 'Published brief'
-                      : 'Saved ' + display(a.updatedAt, a.zone)}
+                      : 'Edited ' + display(a.updatedAt, a.zone).split(' · ')[0]}
                 </small>
               </div>
-              {live && a.collects ? (
-                <div className="progress">
-                  <div className="row">
-                    <span>
-                      <b>{a.count}</b> {a.count === 1 ? 'submission' : 'submissions'}
-                    </span>
-                    <span className="push">{a.done} reviewed</span>
-                  </div>
-                  <div className="track">
-                    <div style={{ width: (a.count ? (100 * a.done) / a.count : 0) + '%' }} />
-                  </div>
-                </div>
-              ) : (
-                <div className="progress">
-                  {live ? (
-                    'Brief only · No submissions'
-                  ) : (
-                    <>
-                      <div className="row">
-                        <span>
-                          {
-                            ['Assignment brief', 'Submission form', 'Review settings', 'Preview'][
-                              draftStep
-                            ]
-                          }
-                        </span>
-                        <span className="push">
-                          Step {stage} of {steps}
-                        </span>
-                      </div>
-                      <div className="step-meter">
-                        {Array.from({ length: steps }, (_, i) => (
-                          <i key={i} className={i < stage ? 'done' : ''} />
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
-              <div className="actions row">
+              <div className="cardfoot row">
+                <Ring value={live ? a.done : stage} max={live ? a.count : steps} />
+                <small>
+                  {live
+                    ? a.collects
+                      ? a.done + ' of ' + a.count + ' reviewed'
+                      : 'Brief only'
+                    : 'Step ' + stage + ' of ' + steps}
+                </small>
                 <Link
-                  className="ext"
+                  className="ext push"
                   to={open}
                   state={{ home: location.pathname + location.search }}
                   onClick={() => remember('card-' + a.id)}
                 >
-                  {!live ? 'Continue setup' : a.collects ? 'View submissions' : 'View brief'}
-                  <ArrowRight />
+                  {!live ? 'Resume draft' : a.collects ? 'Submissions' : 'View brief'}
+                  <ArrowUpRight />
                 </Link>
-                {live && (
-                  <button
-                    className="iconbtn push"
-                    title="Share link"
-                    aria-label={'Share ' + a.title}
-                    onClick={() => sharing(a)}
-                  >
-                    <Link2 />
-                  </button>
-                )}
-                <button
-                  className={'iconbtn ' + (live ? 'duplicate' : 'push')}
-                  title="Reuse assignment"
-                  aria-label={'Reuse ' + a.title}
-                  onClick={() => action(a, true)}
-                >
-                  <CopyPlus />
-                </button>
               </div>
             </article>
           )
@@ -424,11 +389,18 @@ export function Home() {
     </main>
   )
 }
-type QueueData = { rows: Row[]; all: number; total: number; counts: Record<string, number> }
+type QueueData = {
+  rows: (Row & { assignment: string; zone: string })[]
+  assignmentCount: number
+  all: number
+  total: number
+  counts: Record<string, number>
+}
 export function Queue() {
   const { id } = useParams(),
     loc = useLocation()
   const [sp, set] = useSearchParams()
+  const [candidate, openCandidate] = useState('')
   const [modal, show] = useState<'deadline' | 'share'>()
   const [q, search] = useState(sp.get('q') ?? '')
   const [mobile, resize] = useState(innerWidth < 720)
@@ -450,12 +422,12 @@ export function Queue() {
     if (k !== 'page') next.delete('page')
     set(next, { replace: true, state: loc.state })
   }
-  const path = '/assignments/' + id
+  const path = id ? '/assignments/' + id : ''
   const qa = useQuery<Assignment>(path),
     a = qa.data
   const params = new URLSearchParams(sp)
   params.set('limit', String(limit))
-  const qr = useQuery<QueueData>(path + '/submissions?' + params),
+  const qr = useQuery<QueueData>((id ? path + '/submissions?' : '/review-queue?') + params),
     data = qr.data
   const [summary, keep] = useState<QueueData>()
   useEffect(() => {
@@ -469,89 +441,111 @@ export function Queue() {
     const t = setTimeout(() => edit('q', q), 220)
     return () => clearTimeout(t)
   }, [q, sp])
-  useReturn(!!data && !!a)
-  if (!a) return <Busy {...qa} />
+  useReturn(!!data && (!id || !!a))
+  if (id && !a) return <Busy {...qa} />
   const counts = data ?? summary
   const done = counts?.counts.Reviewed ?? 0
+  const resume = data?.rows.find((r) => r.reviewState === 'In review') ?? data?.rows[0]
+  const navState = { from: loc.pathname + loc.search, home: loc.state?.home }
   return (
-    <main className="container queue">
+    <main className={'container queue' + (!id ? ' cross' : '')}>
       <Link className="back" to={loc.state?.home || '/assignments'}>
         <ArrowLeft />
-        Assignments
+        {a ? 'Assignments' : 'Workspace'}
       </Link>
-      <div className={'queuehead panel row ' + cover(a.title)}>
-        <Illustration />
-        <div className="identity">
-          <div className="row wrap">
-            <h1>{a.title}</h1>
-            <Badge text={status(a)} />
-          </div>
-          <p className="row wrap">
-            <CalendarDays />
-            {status(a) === 'Closed' ? 'Closed' : 'Due'} {display(a.deadlineAt, a.zone)}{' '}
-            <button className="text" onClick={() => show('deadline')}>
-              Edit deadline
-            </button>
-          </p>
-        </div>
-        <div className="row push">
-          <Link className="button" to={'/a/' + a.slug} target="_blank">
-            <ExternalLink /> View form
-          </Link>
-          <button className="primary" onClick={() => show('share')}>
-            <Link2 />
-            Share link
-          </button>
-        </div>
-      </div>
-      <div className="row queue-title">
-        <h2>Submissions</h2>
-        <span className="count">{counts?.all ?? '…'}</span>
-        {counts && (
-          <small className="row push">
-            {done} of {counts.all} reviewed{' '}
-            <span className="track">
-              <span style={{ width: (100 * done) / (counts.all || 1) + '%' }} />
-            </span>
-          </small>
-        )}
-      </div>
-      <div className="table">
-        <div className="filters row">
-          <div className="tabs">
-            {['', ...states].map((s) => (
-              <button
-                key={s}
-                aria-pressed={st === s}
-                className={st === s ? 'active' : ''}
-                onClick={() => edit('state', s)}
-              >
-                {s || 'All'}{' '}
-                <span>{counts ? (s ? (counts.counts[s] ?? 0) : counts.all) : '…'}</span>
+      {a ? (
+        <>
+          <div className={'queuehead row ' + cover(a.title)}>
+            <Illustration />
+            <div className="identity">
+              <div className="row wrap">
+                <h1>{a.title}</h1>
+                <Badge text={status(a)} />
+              </div>
+              <p className="row wrap">
+                <CalendarDays />
+                {status(a) === 'Closed' ? 'Closed' : 'Due'} {display(a.deadlineAt, a.zone)}{' '}
+                <button className="text" onClick={() => show('deadline')}>
+                  Edit deadline
+                </button>
+              </p>
+            </div>
+            <div className="row push">
+              <ExportButton assignment={a.id} />
+              <Link className="button" to={'/a/' + a.slug} target="_blank">
+                <ExternalLink /> View form
+              </Link>
+              <button className="primary" onClick={() => show('share')}>
+                <Link2 />
+                Share link
               </button>
-            ))}
+            </div>
           </div>
-          <SearchBox
-            hint="Name, project or email"
-            value={q}
-            onChange={(v) => search(v.slice(0, 120))}
-          />
-          <label className="selecticon">
-            <ArrowDownWideNarrow />
-            <select
-              aria-label="Submission order"
-              value={sp.get('order') ?? 'newest'}
-              onChange={(e) => edit('order', e.target.value)}
-            >
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-            </select>
-          </label>
+          <div className="row queue-title">
+            <h2>Submissions</h2>
+            <span className="count">{counts?.all ?? '…'}</span>
+            {counts && (
+              <small className="row push">
+                <Ring value={done} max={counts.all} /> {done} of {counts.all} reviewed
+              </small>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="heading row">
+          <div>
+            <h1>Review queue</h1>
+            {counts && (
+              <p>
+                {counts.all} open review{counts.all === 1 ? '' : 's'} across{' '}
+                {counts.assignmentCount} assignment{counts.assignmentCount === 1 ? '' : 's'}.
+              </p>
+            )}
+          </div>
+          {resume && (
+            <button className="button primary push" onClick={() => openCandidate(resume.id)}>
+              {resume.reviewState === 'In review' ? 'Resume review' : 'Start review'}
+              <ArrowRight />
+            </button>
+          )}
         </div>
+      )}
+      <div className="filters row">
+        <div className="tabs">
+          {['', ...(id ? states : states.slice(0, 2))].map((s) => (
+            <button
+              key={s}
+              aria-pressed={st === s}
+              className={st === s ? 'active' : ''}
+              onClick={() => edit('state', s)}
+            >
+              {s || 'All'} <span>{counts ? (s ? (counts.counts[s] ?? 0) : counts.all) : '…'}</span>
+            </button>
+          ))}
+        </div>
+        <SearchBox
+          hint="Name, project or email"
+          value={q}
+          onChange={(v) => search(v.slice(0, 120))}
+        />
+        <label className="selecticon">
+          <ArrowDownWideNarrow />
+          <select
+            aria-label="Submission order"
+            value={sp.get('order') ?? 'newest'}
+            onChange={(e) => edit('order', e.target.value)}
+          >
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+          </select>
+        </label>
+      </div>
+      <div className="table panel">
         <div className="tablerow thead">
           <span>Candidate</span>
+          {!a && <span>Assignment</span>}
           <span>Project</span>
-          <span>Revision</span>
+          {a && <span>Revision</span>}
           <span>Last saved</span>
           <span>Review status</span>
         </div>
@@ -564,13 +558,12 @@ export function Queue() {
         ) : data.rows.length ? (
           <>
             {data.rows.map((r, i) => (
-              <Link
+              <button
                 className="tablerow"
                 id={'entry-' + r.id}
                 key={r.id}
-                to={'/review/' + r.id + '/r/' + r.currentNo}
-                onClick={() => remember('entry-' + r.id)}
-                state={{ from: loc.pathname + loc.search, home: loc.state?.home }}
+                aria-haspopup="dialog"
+                onClick={() => openCandidate(r.id)}
               >
                 <span className="row">
                   <span className={'avatar tone' + (i % 6)}>
@@ -585,19 +578,32 @@ export function Queue() {
                     <strong>{r.name || r.id.slice(0, 8)}</strong>
                     <small>{r.email}</small>
                     <small className="mobrow">
+                      {!a ? r.assignment + ' · ' : ''}
                       {r.title || 'Untitled project'} · v{r.currentNo}
                     </small>
                   </span>
                 </span>
+                {!a && <span>{r.assignment}</span>}
                 <span className="row">
                   {r.hasRepo ? <FolderGit2 /> : <FileText />}
                   {r.title || 'Untitled project'}
                 </span>
-                <span className="pin">v{r.currentNo}</span>
-                <span>{display(r.updatedAt, a.zone)}</span>
+                {a && (
+                  <span className="row">
+                    v{r.currentNo}
+                    {r.currentNo > 1 && r.reviewState !== 'Reviewed' && (
+                      <span className="revision">Updated</span>
+                    )}
+                  </span>
+                )}
+                <span>
+                  {display(r.updatedAt, r.zone)
+                    .replace(/ (\d{4}) · /, ' · ')
+                    .replace(/ (?:IST|GMT.*|UTC)$/, '')}
+                </span>
                 <Badge text={r.reviewState} />
                 <ChevronRight />
-              </Link>
+              </button>
             ))}
             <div className="pager row">
               <small>
@@ -626,12 +632,22 @@ export function Queue() {
           <div className="empty">
             {counts?.all
               ? 'No matching submissions.'
-              : 'Share the assignment link to start collecting projects.'}
+              : a
+                ? 'Share the assignment link to start collecting projects.'
+                : 'All reviews are complete.'}
           </div>
         )}
       </div>
-      {modal === 'share' && <Share a={a} close={() => show(undefined)} />}
-      {modal === 'deadline' && (
+      {candidate && (
+        <Profile
+          id={candidate}
+          close={() => openCandidate('')}
+          next={() => remember('entry-' + candidate)}
+          state={navState}
+        />
+      )}
+      {a && modal === 'share' && <Share a={a} close={() => show(undefined)} />}
+      {a && modal === 'deadline' && (
         <Deadline
           a={{ ...a, count: counts?.all ?? 0 }}
           close={() => show(undefined)}
