@@ -324,6 +324,25 @@ test('GitHub adapter pins tree, file and history requests and reports inaccessib
   assert.equal(pin.branch, 'production')
   assert.equal((await g.file(pin, 'README.md')).text, 'Hello')
   assert.equal((await g.history(pin, 1))[0].sha, pin.sha)
+  assert.ok(!calls.some((c) => c.includes('/branches')))
+  const tip = '9'.repeat(40)
+  replies.set('/branches?per_page=100&page=1', [{ name: 'feature/view', commit: { sha: tip } }])
+  replies.set('/commits/' + tip, { sha: tip, commit: { tree: { sha: 'treeB' } } })
+  replies.set('/git/trees/treeB?recursive=1', {
+    truncated: false,
+    tree: [{ path: 'view.js', type: 'blob', size: 123 }],
+  })
+  replies.set('/commits?sha=' + tip + '&per_page=20&page=1', [
+    {
+      sha: tip,
+      parents: [{ sha: 'commitA' }, { sha: 'commitB' }],
+      commit: { message: 'Merge feature', author: { name: 'Developer', date: '2001-01-01' } },
+    },
+  ])
+  const alt = await g.explore(pin, 1, tip)
+  assert.equal(alt.branch, 'feature/view')
+  assert.equal((await g.tree(alt)).files[0].path, 'view.js')
+  assert.deepEqual((await g.history(alt, 1))[0].parents, ['commitA', 'commitB'])
   assert.ok(calls.every((c) => c.startsWith(root)))
   replies.clear()
   await assert.rejects(() => g.file(pin, 'README.md'), /public access/)
@@ -424,4 +443,247 @@ test('queue reports complete status counts across search results, pages and sort
   assert.equal((await ok('GET', path + '?state=Reviewed')).total, 0)
   assert.equal((await send('GET', path + '?limit=0')).status, 422)
   assert.equal((await send('GET', path + '?order=bad')).status, 422)
+})
+
+test('owner-wide queue includes only unfinished work from owned assignments', async () => {
+  const first = await publish({ ...config(), title: 'Developer' })
+  const second = await publish({ ...config(), title: 'QA engineer' })
+  const fields = { ...sample.fields, name: 'QueueCheck' }
+  const v = await ok(
+    'POST',
+    '/public/' + first.slug + '/submissions',
+    { ...sample, fields },
+    headers(),
+  )
+  await ok('POST', '/public/' + second.slug + '/submissions', { ...sample, fields }, headers())
+  const path = '/review-queue?q=QueueCheck'
+  const data = await ok('GET', path)
+  assert.equal(data.total, 2)
+  assert.deepEqual(
+    data.rows.map((r: any) => r.assignment),
+    ['QA engineer', 'Developer'],
+  )
+  assert.equal(data.rows[0].editDigest, undefined)
+  assert.equal((await send('GET', path, undefined, {}, '')).status, 401)
+  const other = await send('POST', '/session', { email: 'second@example.test', password }, {}, '')
+  assert.equal((await send('GET', path, undefined, {}, other.token)).data.all, 0)
+  const scores = Object.fromEntries(first.rubric.map((c: { id: string }) => [c.id, 0]))
+  await ok('POST', '/revisions/' + v.id + '/review/complete', {
+    notes: [],
+    scores,
+    feedback: '',
+    expectedVersion: 0,
+  })
+  assert.equal((await ok('GET', path)).total, 1)
+  assert.equal((await send('GET', path + '&state=Reviewed')).status, 422)
+})
+
+test('next review walks all open entries in order, wraps and rejects a foreign cursor', async () => {
+  const task = await publish()
+  for (const name of ['Rae', 'Lea', 'Ana']) {
+    const fields = { ...sample.fields, name, email: name + '@example.test' }
+    await ok('POST', '/public/' + task.slug + '/submissions', { ...sample, fields }, headers())
+  }
+  // Force equal timestamps so the implementation has to use the ID tiebreaker.
+  await ctx.db.entries.updateMany({ assignmentId: task.id }, { $set: { updatedAt: new Date() } })
+  const ids = (
+    await ctx.db.entries
+      .find({ reviewState: { $ne: 'Reviewed' } })
+      .sort({ updatedAt: -1, _id: -1 })
+      .toArray()
+  ).map((e) => e._id)
+  const path = '/review-queue/next/'
+  for (const [index, id] of ids.entries()) {
+    const { next } = await ok('GET', path + id)
+    assert.equal(next.id, ids[(index + 1) % ids.length])
+    assert.deepEqual(Object.keys(next).sort(), ['currentNo', 'id'])
+  }
+  const other = await send('POST', '/session', { email: 'second@example.test', password }, {}, '')
+  assert.equal((await send('GET', path + ids[0], undefined, {}, other.token)).status, 404)
+})
+
+test('profile and workbook contain saved revisions across the whole assignment and no credentials', async (t) => {
+  const { default: Excel } = await import('exceljs')
+  const a = await publish({
+    ...config(),
+    questions: [{ id: 'what', label: 'What did you test?', required: false }],
+  })
+  const url = '/public/' + a.slug + '/submissions'
+  const original = { ...sample, answers: { what: '=SUM(1,1)' } }
+  const r = await ok('POST', url, original, headers())
+  const edited = await ok(
+    'PUT',
+    '/entries/' + r.submissionId,
+    { ...original, expectedNo: 1, pinPolicy: 'keep', answers: { what: 'Component tests' } },
+    headers(),
+  )
+  for (let i = 0; i < 7; i++)
+    await ok(
+      'POST',
+      url,
+      { ...sample, fields: { ...sample.fields, email: 'other' + i + '@example.test' } },
+      headers(),
+    )
+  t.mock.method(GitHub.prototype, 'tree', async () => {
+    throw Error('Unexpected repository fetch')
+  })
+  const path = '/submissions/' + r.submissionId + '/profile'
+  const profile = await ok('GET', path)
+  assert.equal(profile.history[0].id, edited.id)
+  assert.equal(profile.history[1].answers.what, '=SUM(1,1)')
+  assert.ok(!/editDigest|payloadDigest|requestId/.test(JSON.stringify(profile)))
+  const endpoint = '/assignments/' + a.id + '/submissions.xlsx'
+  assert.equal((await send('GET', endpoint, undefined, {}, '')).status, 401)
+  const other = await send('POST', '/session', { email: 'second@example.test', password }, {}, '')
+  for (const route of [path, endpoint])
+    assert.equal((await send('GET', route, undefined, {}, other.token)).status, 404)
+  const response = await fetch(base + endpoint, { headers: { cookie } })
+  assert.equal(response.status, 200)
+  const workbook = new Excel.Workbook()
+  await workbook.xlsx.load(await response.arrayBuffer())
+  assert.equal(workbook.getWorksheet('Submissions')?.rowCount, 9)
+  const history = workbook.getWorksheet('Revision history')!
+  assert.equal(history.rowCount, 10)
+  let seen = false
+  history.eachRow((row) =>
+    row.eachCell((cell) => {
+      if (cell.value === '=SUM(1,1)') {
+        seen = true
+        assert.equal(cell.type, Excel.ValueType.String)
+      }
+    }),
+  )
+  assert.ok(seen)
+  assert.equal(workbook.worksheets.length, 4)
+})
+test('branches load by verified head, never replace the submission and only permit general branch notes', async () => {
+  const a = await publish()
+  const r = await ok('POST', '/public/' + a.slug + '/submissions', sample, headers())
+  const path = '/revisions/' + r.id
+  const list = await ok('GET', path + '/branches')
+  const branch = list.find((b: any) => b.name === 'feature/board')
+  const root = path + '/explore/1/' + branch.sha
+  assert.ok(
+    (await ok('GET', root + '/tree')).files.some((f: any) => f.path === 'client/src/layout.css'),
+  )
+  assert.match((await ok('GET', root + '/file?path=client/src/Board.tsx')).text, /Design preview/)
+  assert.doesNotMatch(
+    (await ok('GET', path + '/file?path=client/src/Board.tsx')).text,
+    /Design preview/,
+  )
+  assert.equal((await ok('GET', path + '/commits'))[0].parents.length, 2)
+  assert.equal((await ok('GET', path)).repo.sha, fixturePin.sha)
+  assert.equal((await send('GET', path + '/explore/1/' + 'c'.repeat(40) + '/tree')).status, 409)
+  const note = { kind: 'General', text: 'Branch observation', branch: branch.name }
+  const draft = { scores: {}, feedback: '', expectedVersion: 0, notes: [note] }
+  assert.equal(
+    (
+      await send('PUT', path + '/review', {
+        ...draft,
+        notes: [{ ...note, path: 'README.md', start: 1, end: 2 }],
+      })
+    ).status,
+    422,
+  )
+  await ok('PUT', path + '/review', draft)
+  assert.deepEqual((await ok('GET', path + '/review')).notes[0], note)
+})
+test('Groq requires revision consent, limits tools to listed source, and only receives criteria for requested scores', async (t) => {
+  const a = await publish({
+    ...config(),
+    reviewBrief: 'Filter data by workspace',
+    rubric: [{ id: 'c0', label: 'Private rubric label', max: 100 }],
+  })
+  assert.equal((await ok('GET', '/public/' + a.slug)).reviewBrief, undefined)
+  const r = await ok('POST', '/public/' + a.slug + '/submissions', sample, headers())
+  const root = '/revisions/' + r.id
+  const input = { consent: true, revision: r.id, question: 'Check task queries', scoring: false }
+  const endpoint = root + '/assistant'
+  assert.equal((await send('POST', endpoint, { ...input, consent: false })).status, 422)
+  assert.equal(
+    (await send('POST', endpoint, { ...input, revision: crypto.randomUUID() })).status,
+    403,
+  )
+  const previous = process.env.GROQ_API_KEY
+  process.env.GROQ_API_KEY = 'fixture-only'
+  const prompts: string[] = []
+  const original = globalThis.fetch
+  // Exercise the real LangChain/Groq serialization and tool call, replacing only the provider transport.
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (request: Request | string | URL, options?: RequestInit) => {
+      const url = request instanceof Request ? request.url : String(request)
+      if (url.startsWith(base)) return original(request, options)
+      assert.ok(url.startsWith('https://api.groq.com/'))
+      const body = JSON.parse(String(options?.body ?? (await (request as Request).text())))
+      const prompt = JSON.stringify(body.messages)
+      prompts.push(prompt)
+      const message = body.tools
+        ? {
+            role: 'assistant',
+            content: null,
+            tool_calls: [
+              {
+                id: 'call_1',
+                type: 'function',
+                function: {
+                  name: 'read_sources',
+                  arguments: JSON.stringify({
+                    paths: ['server/routes/tasks.ts', '../outside', '.env', 'public/icon.png'],
+                  }),
+                },
+              },
+            ],
+          }
+        : {
+            role: 'assistant',
+            content: prompt.includes('Transform this assignment')
+              ? '<h2>Build a task board</h2>'
+              : JSON.stringify({
+                  answer: 'Check the workspace filter',
+                  ...(prompt.includes('Private rubric label')
+                    ? {
+                        scores: [
+                          { id: 'c0', points: 65, reason: 'The query filters by workspace.' },
+                        ],
+                      }
+                    : {}),
+                }),
+          }
+      return Response.json({
+        id: 'test',
+        object: 'chat.completion',
+        created: 1,
+        model: body.model,
+        choices: [{ index: 0, message, finish_reason: body.tools ? 'tool_calls' : 'stop' }],
+      })
+    },
+  )
+  try {
+    const response = await ok('POST', endpoint, input)
+    assert.deepEqual(response.sources, ['server/routes/tasks.ts'])
+    assert.equal(response.marks, undefined)
+    assert.ok(prompts[0].includes('Filter data by workspace'))
+    assert.ok(prompts[1].includes('workspaceId'))
+    assert.ok(!prompts.join('').includes('Private rubric label'))
+    assert.ok(!prompts.join('').includes(sample.fields.email))
+    const scored = await ok('POST', endpoint, {
+      ...input,
+      scoring: true,
+      question: 'Suggest a score',
+    })
+    assert.equal(scored.marks[0].points, 65)
+    assert.equal((await ok('GET', root + '/review')).state, 'Unreviewed')
+    const page = await ok('POST', '/webpage', {
+      title: 'Task board',
+      text: 'Build it',
+      fields: ['Project title'],
+      questions: [],
+    })
+    assert.match(page.html, /task board/)
+  } finally {
+    if (previous === undefined) delete process.env.GROQ_API_KEY
+    else process.env.GROQ_API_KEY = previous
+  }
 })
