@@ -1,0 +1,332 @@
+.public {
+  max-width: 1192px;
+  margin: 40px auto 80px;
+  padding: 0 36px;
+}
+.submission-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.85fr);
+  align-items: start;
+  gap: 28px;
+}
+.submission-layout.solo {
+  max-width: 780px;
+  margin: auto;
+  display: block;
+}
+.sidebrief {
+  align-self: start;
+}
+.brief {
+  padding: 0;
+  overflow: hidden;
+}
+.brief .banner {
+  height: 161px;
+}
+.brief .sculpt {
+  left: 50%;
+  transform: translateX(-50%);
+  width: 167px;
+  bottom: 4px;
+}
+.brief .rings {
+  top: 16px;
+  left: 27%;
+  transform: scale(1.8);
+}
+.briefbody {
+  padding: 24px 26px;
+  gap: 13px;
+  overflow-wrap: anywhere;
+}
+.briefbody h1 {
+  font-size: 24px;
+  letter-spacing: -0.85px;
+}
+.briefbody small.row {
+  font-size: 13.5px;
+  font-weight: 535;
+  color: var(--mid);
+  margin-bottom: 4px;
+}
+.briefbody .prose {
+  border-top: 1px solid var(--line);
+}
+.briefbody .prose :is(h1, h2, h3) {
+  font-size: 16px;
+  letter-spacing: -0.4px;
+}
+.briefbody .row.noprint {
+  flex-wrap: wrap;
+}
+.hint {
+  margin-inline: 10px;
+}
+.saved-data {
+  padding-block: 16px;
+  border-block: 1px solid var(--thin);
+  color: var(--mid);
+}
+#submit {
+  padding: 29px 32px;
+  gap: 20px;
+}
+#submit h2 {
+  font-size: 30px;
+  letter-spacing: -1.12px;
+}
+#submit h2 + p {
+  margin-top: 6px;
+}
+#submit > .row:last-child {
+  border-top: 1px solid var(--thin);
+  padding-top: 20px;
+}
+#submit label {
+  font-size: 13.5px;
+}
+#submit input,
+#submit textarea {
+  font-size: 14px;
+}
+#submit input:not([type='radio']) {
+  min-height: 44px;
+}
+#submit .required {
+  color: var(--accent);
+}
+.optional {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 425;
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  margin: 0;
+  border: 0;
+  gap: 18px 16px;
+}
+.field {
+  grid-column: 1/-1;
+}
+.field-name:has(+ .field-email),
+.field-name + .field-email {
+  grid-column: auto;
+}
+.field-documents > button {
+  border: 1px dashed var(--ring);
+  color: var(--accent);
+  background: var(--tint);
+}
+.doc input[type='file'] {
+  flex: 1;
+  min-width: 135px;
+}
+.doc button {
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}
+.doc input[type='url'] {
+  min-width: 140px;
+  flex: 1;
+}
+.repo-controls button,
+.field-repository button:disabled {
+  font-size: 13px;
+  padding: 6px 10px;
+  min-height: 36px;
+}
+.choice {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 15px 17px;
+  cursor: pointer;
+  align-items: flex-start;
+  gap: 11px;
+}
+.choice:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #4670f914;
+  background: color-mix(in srgb, var(--active) 50%, var(--surface));
+}
+.choice small {
+  font-weight: 435;
+  margin-top: 4px;
+}
+.choice code {
+  color: var(--accent);
+}
+.receipt {
+  max-width: 566px;
+  margin: auto;
+  padding: 32px;
+  border-radius: 22px;
+  gap: 15px;
+}
+.receipt > svg {
+  padding: 11px;
+  width: 62px;
+  height: 62px;
+  color: var(--positive);
+  background: var(--ok);
+  border-radius: 50%;
+  align-self: center;
+}
+.receipt h1,
+.receipt > p:first-of-type {
+  text-align: center;
+}
+.receipt > p {
+  line-height: 1.65;
+}
+.receipt .notice {
+  gap: 9px;
+  margin: 7px 0;
+  padding: 18px;
+}
+.receipt h2 {
+  font-size: 19px;
+}
+.receipt input {
+  font:
+    13px DM,
+    monospace;
+}
+.receipt > .row.wrap {
+  justify-content: space-between;
+}
+@media (max-width: 1000px) {
+  .submission-layout {
+    grid-template-columns: minmax(270px, 1fr) minmax(0, 1.65fr);
+    gap: 20px;
+  }
+  .public {
+    padding-inline: 22px;
+  }
+  .briefbody {
+    padding: 20px;
+  }
+  .field-grid {
+    column-gap: 10px;
+  }
+  #submit {
+    padding: 21px;
+  }
+}
+@media (max-width: 790px) {
+  .submission-layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .submission-layout > * {
+    width: 100%;
+  }
+  .public {
+    max-width: 670px;
+    margin: 18px auto 48px;
+    padding: 0 16px;
+  }
+  .brief .banner {
+    height: 80px;
+  }
+  .brief .sculpt {
+    width: 88px;
+    bottom: 0;
+    left: 13%;
+  }
+  .sidebrief {
+    gap: 10px;
+  }
+  .briefbody h1 {
+    font-size: 21px;
+  }
+  .briefbody {
+    gap: 8px;
+  }
+  #submit h2 {
+    font-size: 24px;
+  }
+  .public .panel:not(.brief) {
+    padding: 19px;
+  }
+  .receipt h1 {
+    font-size: 23px;
+  }
+  .receipt > .row.wrap > * {
+    width: 100%;
+    justify-content: center;
+    min-height: 42px;
+  }
+  .field-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .doc .row {
+    flex-wrap: wrap;
+  }
+  .doc input {
+    width: 100%;
+  }
+  .repo-controls {
+    flex-wrap: wrap;
+  }
+  #submit .primary {
+    width: 100%;
+  }
+  #submit input,
+  #submit textarea {
+    font-size: 16px;
+  }
+}
+@media print {
+  header,
+  .noprint,
+  button,
+  .hint,
+  .brief .banner {
+    display: none !important;
+  }
+  :root {
+    background: white !important;
+    --surface: #fff !important;
+    --txt: #111 !important;
+    --mid: #333 !important;
+    --muted: #555 !important;
+  }
+  .panel {
+    border: 0;
+    box-shadow: none;
+  }
+  .public {
+    margin: 0;
+  }
+  .submission-layout {
+    display: block;
+  }
+  .brief {
+    overflow: visible;
+  }
+}
+
+.zip-option {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+@media (max-width: 530px) {
+  .doc select,
+  .doc input[type='url'] {
+    flex: 1 1 100%;
+    min-width: 0;
+    width: 100%;
+  }
+  .doc .row {
+    flex-wrap: wrap;
+  }
+  .zip-option {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+}
