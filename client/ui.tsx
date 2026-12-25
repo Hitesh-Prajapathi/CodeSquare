@@ -1,26 +1,34 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ThemeSwitch } from './visual'
-import { Link } from 'react-router-dom'
+import { ThemeSwitch, Illustration, Spinner, cover } from './visual'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
   Check,
   Copy,
   Link2,
-  Globe,
-  Laptop,
-  Clock,
-  ExternalLink,
+  Layers,
+  Inbox,
+  ArrowUpRight,
+  ArrowLeft,
+  CalendarDays,
+  Menu,
+  X,
   ChevronDown,
   LogOut,
   SquareArrowOutUpRight,
   Search,
-  LoaderCircle,
   ChevronRight,
 } from 'lucide-react'
 import { DateTime } from 'luxon'
 import type { Assignment } from '../shared/contracts'
 export const base = '/api/v1'
-export let info: { demo: boolean; fixture: string | null; format: boolean }
+export let info: {
+  demo: boolean
+  groq: boolean
+  origin: string
+  format: boolean
+  fixture?: string | null
+}
 export async function init() {
   info = await api('/info')
 }
@@ -50,9 +58,13 @@ export async function api<T = any>(
       ...headers,
     },
     body: form ? data : JSON.stringify(data),
+  }).catch((err) => {
+    if (err.name === 'AbortError') throw err
+    throw new Failure(503, 'Connection lost. Check your network and retry.')
   })
   if (response.status === 204) return undefined as T
   const result = await response.json().catch(() => null)
+  if (!result && response.ok) throw new Failure(502, 'Could not load this page. Please retry.')
   if (!response.ok)
     throw new Failure(
       response.status,
@@ -81,7 +93,12 @@ export function useQuery<T>(path: string, refresh = 0) {
 }
 export function Busy({ error, reload }: { error?: string; reload?: () => void }) {
   return (
-    <div className="busy">
+    <div
+      role="status"
+      aria-label={error ? undefined : 'Loading'}
+      data-page-loading={!error ? '' : undefined}
+      className="busy"
+    >
       {error ? (
         <>
           <AlertCircle />
@@ -90,8 +107,7 @@ export function Busy({ error, reload }: { error?: string; reload?: () => void })
         </>
       ) : (
         <>
-          <LoaderCircle className="spin" />
-          Loading…
+          <Spinner />
         </>
       )}
     </div>
@@ -112,12 +128,73 @@ export function Alert({ children }: { children: ReactNode }) {
 export function Logo() {
   return (
     <span className="logo" aria-label="CodeSquare">
-      <img width="36" height="36" alt="" src="/mark.svg" />
+      <span aria-hidden="true" className="brand-mark" />
       CodeSquare
     </span>
   )
 }
+// Header links are outside the editor, so an editor's own Back button cannot guard them.
+export function useUnsavedDraft(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault()
+      e.returnValue = true
+    }
+    function guard(e: MouseEvent) {
+      if (!(e.target instanceof Element)) return
+      const action = e.target.closest('header a[href], header [data-sign-out]')
+      if (
+        !action ||
+        (action instanceof HTMLAnchorElement && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey))
+      )
+        return
+      if (!confirm('Leave without saving your changes?')) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+    window.addEventListener('beforeunload', warn)
+    window.addEventListener('click', guard, true)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      window.removeEventListener('click', guard, true)
+    }
+  }, [dirty])
+}
 export function Top({ label, email }: { label?: ReactNode; email?: string }) {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const [refresh, reload] = useState(0)
+  const { data } = useQuery<{ all: number }>(email ? '/review-queue?limit=1' : '', refresh)
+  const [trail, setTrail] = useState<{ task: string; title: string; id: string }>()
+  useEffect(() => {
+    const listener = () => reload((x) => x + 1)
+    const crumb = (e: Event) => setTrail((e as CustomEvent).detail)
+    window.addEventListener('reviews-changed', listener)
+    window.addEventListener('review-path', crumb)
+    window.addEventListener('focus', listener)
+    return () => {
+      window.removeEventListener('reviews-changed', listener)
+      window.removeEventListener('review-path', crumb)
+      window.removeEventListener('focus', listener)
+    }
+  }, [])
+  const menu = (
+    <>
+      <Link
+        aria-current={pathname.startsWith('/assignments') ? 'page' : undefined}
+        to="/assignments"
+      >
+        <Layers />
+        Assignments
+      </Link>
+      <Link aria-current={pathname === '/review-queue' ? 'page' : undefined} to="/review-queue">
+        <Inbox />
+        Review queue {data && <span className="count">{data.all}</span>}
+      </Link>
+    </>
+  )
   return (
     <header className={label === 'Review workspace' ? 'review-header' : ''}>
       <div className="topinner">
@@ -128,23 +205,23 @@ export function Top({ label, email }: { label?: ReactNode; email?: string }) {
         ) : (
           <Logo />
         )}
-        <div className="crumbs">
-          {email ? (
-            label ? (
-              <>
-                <Link to="/assignments">Assignments</Link>
-                <ChevronRight />
-                {label}
-              </>
-            ) : (
-              'Hiring workspace'
-            )
+        {email &&
+          (label === 'Review workspace' ? (
+            <div className="crumbs">
+              <Link to="/assignments">Assignments</Link>
+              {trail && (
+                <>
+                  <ChevronRight />
+                  <Link to={'/assignments/' + trail.id + '/submissions'}>{trail.task}</Link>
+                  <ChevronRight />
+                  <strong>{trail.title}</strong>
+                </>
+              )}
+            </div>
           ) : (
-            'Candidate portal'
-          )}
-        </div>
+            <nav className="mainnav">{menu}</nav>
+          ))}
         <div className="row push">
-          {info.demo && <span className="tag demo">Local demo</span>}
           <ThemeSwitch />
           {email && (
             <details
@@ -157,15 +234,25 @@ export function Top({ label, email }: { label?: ReactNode; email?: string }) {
               }}
             >
               <summary className="row" aria-label="Account">
-                <span className="avatar">{info.demo ? 'CS' : email.slice(0, 2).toUpperCase()}</span>
+                <span className="avatar">{email.slice(0, 2).toUpperCase()}</span>
+                <Menu className="mobile-menu" />
                 <ChevronDown />
               </summary>
               <div className="popup">
                 <small>{email}</small>
+                <div
+                  className="mobile-menu"
+                  onClick={(e) => {
+                    e.currentTarget.closest('details')!.open = false
+                  }}
+                >
+                  {menu}
+                </div>
                 <button
+                  data-sign-out
                   onClick={async () => {
                     await api('/session', 'DELETE')
-                    location.assign('/login')
+                    navigate('/login', { replace: true })
                   }}
                 >
                   <LogOut />
@@ -211,7 +298,7 @@ export function CopyLink({
       type="button"
       title={text}
       aria-label={text}
-      className={small ? 'iconbtn' : 'primary'}
+      className={small ? 'iconbtn' : done ? 'primary copied' : 'primary'}
       aria-live="polite"
       onClick={async () => {
         try {
@@ -288,13 +375,39 @@ export function DueInput({
   zone: string
   change: (iso: string | null) => void
 }) {
+  const date = value ? DateTime.fromISO(value).setZone(zone) : null
+  const [time, setTime] = useState('10:00')
+  function update(day: string, clock: string) {
+    setTime(clock)
+    change(
+      day && clock
+        ? DateTime.fromISO(day + 'T' + clock, { zone })
+            .toUTC()
+            .toISO()
+        : null,
+    )
+  }
   return (
-    <input
-      type="datetime-local"
-      aria-label="Deadline"
-      value={value ? DateTime.fromISO(value).setZone(zone).toFormat("yyyy-MM-dd'T'HH:mm") : ''}
-      onChange={(e) => change(DateTime.fromISO(e.target.value, { zone }).toUTC().toISO())}
-    />
+    <div className="split">
+      <label>
+        Deadline
+        <input
+          type="date"
+          aria-label="Deadline"
+          value={date?.toISODate() ?? ''}
+          onChange={(e) => update(e.target.value, date?.toFormat('HH:mm') ?? time)}
+        />
+      </label>
+      <label>
+        Time
+        <input
+          type="time"
+          aria-label="Time"
+          value={date?.toFormat('HH:mm') ?? time}
+          onChange={(e) => update(date?.toISODate() ?? '', e.target.value)}
+        />
+      </label>
+    </div>
   )
 }
 export function Dialog({
@@ -314,16 +427,26 @@ export function Dialog({
   }, [])
   return (
     <dialog
-      className={title === 'Share assignment' ? 'share' : ''}
+      className={
+        title === 'Share assignment'
+          ? 'share'
+          : title === 'Candidate preview'
+            ? 'preview-dialog'
+            : ''
+      }
       ref={dialog}
       onCancel={close}
       aria-label={title}
     >
       <div className="row">
-        {title === 'Share assignment' && <Link2 className="linkmark" />}
+        {title === 'Submission details' && (
+          <button className="iconbtn" aria-label="Go back" onClick={close}>
+            <ArrowLeft />
+          </button>
+        )}
         <h2>{title}</h2>
         <button className="push iconbtn" aria-label="Close" onClick={close}>
-          ×
+          <X />
         </button>
       </div>
       {children}
@@ -331,56 +454,64 @@ export function Dialog({
   )
 }
 
+// Production links always use the configured frontend domain, including private receipts.
+// Loopback is permitted only for local development and the self-contained demo.
+export function linkFor(path: string) {
+  const origin = info.origin || location.origin
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  if (
+    !loopback &&
+    (!info.origin || !info.origin.startsWith('https://') || info.origin !== location.origin)
+  )
+    return ''
+  return new URL(path, origin).href
+}
+
 export function Share({ a, close }: { a: Assignment; close: () => void }) {
-  const url = new URL('/a/' + a.slug, window.location.origin).href
-  const local =
-    ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(location.hostname) || info.demo
+  const url = linkFor('/a/' + a.slug)
   return (
     <Dialog title="Share assignment" close={close}>
       <div className="stack">
-        <div className="row wrap">
-          <strong>{a.title}</strong>
-          <Badge text={status(a)} />
-        </div>
-        <label>
-          {local
-            ? 'Local preview link'
-            : a.collects
-              ? 'Public submission link'
-              : 'Public brief link'}
-          <input
-            aria-label="Assignment link"
-            readOnly
-            value={url}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-        </label>
-        {local ? (
-          <div className="row notice">
-            <Laptop />
-            This link works only on this computer. Publish on your deployed site before sharing with
-            candidates.
+        <div className={'row sharedtitle ' + cover(a.title)}>
+          <Illustration />
+          <div>
+            <div className="row wrap">
+              <h3>{a.title}</h3>
+              <Badge text={status(a)} />
+            </div>
+            {a.collects && (
+              <small className="row">
+                <CalendarDays />
+                {status(a) === 'Closed' ? 'Closed' : 'Closes'} {display(a.deadlineAt, a.zone)}
+              </small>
+            )}
           </div>
-        ) : (
-          <p className="row">
-            <Globe />
-            Anyone with the link can open this page.
-          </p>
-        )}
-        {a.collects && (
-          <small className="row">
-            <Clock />
-            {status(a) === 'Closed' ? 'Closed' : 'Accepting submissions until'}{' '}
-            {display(a.deadlineAt, a.zone)}
-          </small>
-        )}
-        <div className="row wrap sharefoot">
-          <a className="button" href={url} target="_blank" rel="noreferrer">
-            <ExternalLink />
-            Preview as candidate
-          </a>
-          <CopyLink url={url} text={local ? 'Copy local link' : 'Copy public link'} />
         </div>
+        {url ? (
+          <>
+            <label>
+              {a.collects ? 'Candidate link' : 'Assignment brief link'}
+              <span className="with-icon linkbox">
+                <Link2 />
+                <input
+                  aria-label="Assignment link"
+                  readOnly
+                  value={url}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </span>
+            </label>
+            <div className="row sharefoot">
+              <a className="button" href={url} target="_blank" rel="noreferrer">
+                <ArrowUpRight />
+                {a.collects ? 'Open form' : 'Open brief'}
+              </a>
+              <CopyLink url={url} />
+            </div>
+          </>
+        ) : (
+          <Alert>Open CodeSquare on the assignment’s public domain to share this link.</Alert>
+        )}
       </div>
     </Dialog>
   )

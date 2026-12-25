@@ -1,3 +1,4 @@
+import { reveal } from './motion'
 import { Sun, Moon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -11,12 +12,15 @@ export function ThemeSwitch() {
   }, [])
   function choose(theme: string) {
     const root = document.documentElement
-    root.dataset.theme = theme
+
     try {
       localStorage.setItem('cs-theme', theme)
     } catch {
       /* Use the active tab when storage is restricted. */
     }
+    reveal(() => {
+      root.dataset.theme = theme
+    }, 'theme')
   }
   return (
     <div className="segment themes" role="group" aria-label="Appearance">
@@ -27,7 +31,9 @@ export function ThemeSwitch() {
           title={'Use ' + mode + ' mode'}
           aria-label={'Use ' + mode + ' mode'}
           aria-pressed={value === mode}
-          onClick={() => choose(mode)}
+          onClick={() => {
+            if (value !== mode) choose(mode)
+          }}
         >
           {mode === 'light' ? <Sun /> : <Moon />}
         </button>
@@ -39,59 +45,61 @@ export function ThemeSwitch() {
 // Derive a stable illustration from the title, even after reordering or filtering.
 export function cover(title: string) {
   const i = [
-    /full[ -]?stack|software develop/i,
+    /full[ -]?stack|software (develop|engineer)/i,
     /frontend|front.end|design/i,
     /back.end|backend|api/i,
-    /data/i,
     /platform|cloud|infra/i,
+    /data/i,
     /mobile|android|ios/i,
   ].findIndex((rx) => rx.test(title))
   const key = i < 0 ? [...title].reduce((sum, x) => (sum * 31 + x.charCodeAt(0)) % 6, 0) : i
   return 'tone' + key
 }
 export function Illustration() {
-  return (
-    <span className="artwork" aria-hidden="true">
-      <svg
-        className="rings"
-        width="345"
-        height="142"
-        viewBox="0 0 345 142"
-        fill="none"
-        stroke="currentColor"
-      >
-        {[46, 61, 82, 108, 141, 183].map((r) => (
-          <rect
-            key={r}
-            x={-r + 61}
-            y={-r + 54}
-            width={r * 2}
-            height={r * 2}
-            rx="14"
-            transform="translate(61 54) scale(1 .54) rotate(45) translate(-61 -54)"
-          />
-        ))}
-      </svg>
-      <span className="sculpt" />
-    </span>
-  )
+  return <span className="artwork" aria-hidden="true" />
 }
-export function GlassFilter() {
+export function Ring({ value, max, size = 23 }: { value: number; max: number; size?: number }) {
+  const pct = Math.max(0, Math.min(100, (100 * value) / (max || 1)))
   return (
     <svg
-      width="0"
-      height="0"
-      style={{ position: 'absolute', width: 0, height: 0 }}
+      className="ring"
+      style={{ width: size, height: size }}
+      viewBox="0 0 24 24"
+      fill="none"
       aria-hidden="true"
     >
-      <defs>
-        <filter id="glass" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
-          <feColorMatrix
-            type="matrix"
-            values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 -1.50 -1.50 -1.50 0 4.05"
-          />
-        </filter>
-      </defs>
+      <circle cx="12" cy="12" r="9.8" stroke="var(--line)" strokeWidth="2.9" />
+      {!!pct && (
+        <circle
+          cx="12"
+          cy="12"
+          r="9.8"
+          pathLength="100"
+          strokeDasharray={pct + ' 100'}
+          strokeLinecap="round"
+          stroke="currentColor"
+          strokeWidth="2.9"
+        />
+      )}
     </svg>
+  )
+}
+export function Spinner() {
+  return (
+    <span className="spinner" aria-hidden="true">
+      <svg viewBox="-64 -56 128 112" fill="currentColor">
+        <path
+          className="arm"
+          d="M-2-44H-36Q-50-44-50-30V30Q-50 44-36 44H-26L-21 26H-29Q-32 26-32 23V-23Q-32-26-29-26H-7Z"
+        />
+        <g transform="rotate(180)">
+          <path
+            className="arm"
+            d="M-2-44H-36Q-50-44-50-30V30Q-50 44-36 44H-26L-21 26H-29Q-32 26-32 23V-23Q-32-26-29-26H-7Z"
+          />
+        </g>
+        <path className="slash" fill="#f35522" d="M5-44H20L-5 44H-20Z" />
+      </svg>
+    </span>
   )
 }

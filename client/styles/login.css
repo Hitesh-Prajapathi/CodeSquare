@@ -1,0 +1,189 @@
+.login {
+  padding: 20px;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 51% 49%;
+  background: var(--surface);
+}
+.splash {
+  position: relative;
+  padding: 46px 52px;
+  background: radial-gradient(ellipse at 55% 42%, #fcfcfa, #e9e9e4 70%, #e1e1da);
+  border-radius: 25px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+[data-theme='dark'] .splash {
+  background: radial-gradient(ellipse at 55% 42%, #41413e, #181917 80%);
+}
+.hero-art {
+  position: absolute;
+  top: 10%;
+  left: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  height: 49%;
+}
+.hero-art picture {
+  display: contents;
+}
+.hero-art img {
+  height: 100%;
+  width: 90%;
+  object-fit: contain;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+.hero-art:after {
+  content: '';
+  bottom: -13px;
+  width: min(80%, 430px);
+  height: 46px;
+  position: absolute;
+  background: radial-gradient(ellipse closest-side, #2a211340, transparent);
+}
+.intro h1 {
+  font-size: min(4.52vw, 7dvh, 70px);
+  letter-spacing: -0.061em;
+  line-height: 1.01;
+}
+.intro p {
+  max-width: 459px;
+  font-size: 18px;
+  letter-spacing: -0.48px;
+  margin-top: 19px;
+}
+.login main {
+  display: grid;
+  place-items: center;
+  position: relative;
+  min-height: 640px;
+}
+.login main > .themes {
+  position: absolute;
+  right: 22px;
+  top: 18px;
+}
+.login form {
+  width: min(400px, 84%);
+  gap: 22px;
+}
+.login form h1 {
+  font-size: 39px;
+  letter-spacing: -2.45px;
+}
+.login form > p {
+  font-size: 16px;
+  margin-top: -12px;
+  margin-bottom: 14px;
+}
+.login .with-icon,
+.login form .primary {
+  height: 49px;
+}
+.login form .primary {
+  font-size: 15px;
+}
+.login .password {
+  margin-top: -14px;
+  padding-right: 6px;
+}
+.hint {
+  align-items: start;
+  gap: 13px;
+  font-size: 14px;
+}
+.login .hint {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 26px;
+}
+.login .hint p {
+  font-size: 13.5px;
+  margin-top: 4px;
+}
+.signing {
+  position: fixed;
+  inset: 0;
+  background: #171816;
+  display: grid;
+  place-items: center;
+  z-index: 20;
+  animation: incoming 0.38s 0.25s both;
+  --x: 75vw;
+  --y: 60vh;
+  --r: 150vmax;
+  pointer-events: all;
+}
+.signing .spinner {
+  width: 150px;
+  --loader: url(/vectors/Loader-inverse.svg);
+  --logo: url(/vectors/CodeSquare-inverse.svg);
+}
+@media (max-width: 1050px) {
+  .splash {
+    padding: 38px;
+  }
+  .intro p {
+    font-size: 16px;
+  }
+  .hero-art {
+    height: 46%;
+    top: 14%;
+  }
+}
+@media (max-width: 780px) {
+  .login {
+    display: block;
+    padding: 14px;
+  }
+  .splash {
+    padding: 19px 20px;
+    height: 215px;
+    border-radius: 20px;
+  }
+  .hero-art {
+    top: 22%;
+    height: 72%;
+  }
+  .hero-art:after {
+    height: 18px;
+    bottom: 0;
+    width: 200px;
+  }
+  .intro {
+    display: none;
+  }
+  .login main {
+    position: static;
+    min-height: 0;
+    margin: 36px 0;
+  }
+  .login main > .themes {
+    right: 28px;
+    top: 28px;
+  }
+  .login form {
+    width: min(400px, 93%);
+    gap: 18px;
+  }
+  .login form h1 {
+    font-size: 33px;
+    letter-spacing: -1.7px;
+  }
+  .login form > p {
+    font-size: 15px;
+    margin-bottom: 5px;
+  }
+  .login .password {
+    margin-top: -10px;
+  }
+}
+.startup {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}

@@ -1,0 +1,251 @@
+dialog[open]::backdrop {
+  background: rgba(26, 25, 22, 0.34);
+  -webkit-backdrop-filter: blur(9px) saturate(0.82);
+  backdrop-filter: blur(9px) saturate(0.82);
+  animation: fade 0.22s ease-out;
+}
+dialog[open] {
+  box-shadow:
+    0 2px 6px #0001,
+    0 30px 100px -18px #13100c59;
+  animation: pop 0.31s cubic-bezier(0.2, 0.82, 0.21, 1.07);
+}
+@media (pointer: fine) {
+  html,
+  body,
+  button:not(:disabled),
+  .button,
+  a[href],
+  input[type='checkbox'],
+  summary,
+  .steps button:not(:disabled),
+  label.upload-label,
+  select:not(:disabled),
+  input[type='file'],
+  .card {
+    cursor:
+      url('/pointer.svg') 2 2,
+      pointer;
+  }
+  input:not([type]),
+  input:is([type='text'], [type='search'], [type='email'], [type='password']),
+  textarea,
+  .code,
+  .reading {
+    cursor: text;
+  }
+}
+.hero-art img {
+  animation: levitate 4.8s ease-in-out infinite;
+  transform-origin: 50% 55%;
+  will-change: transform;
+}
+.hero-art:after {
+  animation: floor-light 4.8s ease-in-out infinite;
+}
+@keyframes levitate {
+  0%,
+  100% {
+    transform: perspective(950px) translateY(2%) rotateY(-9deg) rotateX(3deg);
+  }
+  50% {
+    transform: perspective(950px) translateY(-4%) rotateY(11deg) rotateX(-6deg);
+  }
+}
+@keyframes floor-light {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 0.51;
+    transform: scaleX(0.72);
+  }
+}
+.login .signing {
+  animation: incoming 0.38s both;
+  --x: var(--launch-x, 75vw);
+  --y: var(--launch-y, 60vh);
+}
+.login .signing .spinner {
+  animation: pop 0.24s 0.2s both;
+  display: block;
+  aspect-ratio: 128/112;
+  color: #faf9f5;
+}
+.spinner > svg {
+  display: block;
+  height: 100%;
+  width: 100%;
+  flex: none;
+}
+.spinner .slash {
+  animation: slash 1.22s cubic-bezier(0.7, 0, 0.23, 1) 0.2s infinite;
+}
+.spinner .arm {
+  animation: open-arm 1.22s ease-in-out 0.2s infinite;
+}
+@keyframes slash {
+  0%,
+  12% {
+    transform: rotate(0);
+  }
+  75%,
+  100% {
+    transform: rotate(180deg);
+  }
+}
+@keyframes open-arm {
+  0%,
+  80%,
+  100% {
+    transform: translateX(0);
+  }
+  23%,
+  50% {
+    transform: translateX(-9px);
+  }
+}
+
+.steps button:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+  background: transparent;
+}
+.step-hint {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.step-hint svg {
+  width: 14px;
+  flex: none;
+}
+textarea.html-code {
+  font:
+    13px/1.55 DM,
+    monospace;
+  background: var(--tint);
+  outline-offset: 2px;
+}
+.brief-embed {
+  display: grid;
+  grid-template-columns: 100%;
+  gap: 10px;
+  justify-items: start;
+  min-width: 0;
+}
+.brief-frame {
+  display: block;
+  width: 100%;
+  height: min(45dvh, 485px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  color-scheme: light;
+}
+dialog:has(> .brief-frame) {
+  width: min(1160px, 96vw);
+}
+dialog > .brief-frame {
+  height: 73dvh;
+}
+button.primary:not(:disabled):hover,
+.button.primary:hover {
+  box-shadow: 0 6px 18px -6px #18191659;
+}
+.upload-label,
+.doc input[type='file'] {
+  border: 1px dashed var(--subtle);
+  background: var(--surface);
+  border-radius: 12px;
+  transition: background 0.18s;
+}
+.upload-label:hover,
+.doc input[type='file']:hover {
+  background: var(--active);
+  border-color: var(--brand);
+}
+.doc input[type='file'] {
+  padding: 7px 9px;
+  font-size: 13px;
+  flex: 1;
+  min-width: min(100%, 195px);
+}
+input::file-selector-button {
+  border: none;
+  padding: 8px 13px;
+  background: var(--txt);
+  color: var(--surface);
+  border-radius: 8px;
+  font: inherit;
+  margin-right: 10px;
+  cursor: pointer;
+}
+select {
+  appearance: none;
+  padding-right: 33px !important;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 52%,
+    calc(100% - 12px) 52%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+select:hover {
+  border-color: var(--subtle);
+}
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select::picker-icon {
+    display: none;
+  }
+  select::picker(select) {
+    padding: 6px;
+    max-height: min(340px, 42dvh);
+    min-width: 155px;
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    background: var(--surface);
+    color: var(--txt);
+    box-shadow: 0 12px 45px -10px #0003;
+    scrollbar-width: thin;
+    margin-block: 5px;
+    animation: lift 0.16s;
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    cursor:
+      url('/pointer.svg') 2 2,
+      pointer;
+  }
+  select option:checked {
+    background: var(--active);
+    color: var(--accent);
+  }
+  select option:hover,
+  select option:focus-visible {
+    background: var(--shade);
+  }
+  select option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog[open]::backdrop,
+  .hero-art:after {
+    animation: none;
+  }
+}

@@ -1,12 +1,15 @@
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect, lazy, Suspense } from 'react'
-import { ArrowRight, CircleHelp, Eye, EyeOff, Mail, LockKeyhole } from 'lucide-react'
+import { ArrowUpRight, Link2, Eye, EyeOff, Mail, LockKeyhole } from 'lucide-react'
 import '@fontsource-variable/inter'
 import './theme.css'
+import './styles/login.css'
+import './styles/refinements.css'
+import { Screens } from './motion'
 import { init, api, info, Logo, Top, Busy, Alert } from './ui'
 import { Home, Queue } from './workspace'
-import { GlassFilter, Illustration, ThemeSwitch } from './visual'
+import { ThemeSwitch, Spinner } from './visual'
 const Builder = lazy(() => import('./builder').then((m) => ({ default: m.Builder })))
 const Portal = lazy(() => import('./portal').then((m) => ({ default: m.Portal })))
 const Reader = lazy(() => import('./reader').then((m) => ({ default: m.Reader })))
@@ -19,16 +22,22 @@ function Login() {
     <div className="login">
       <section className="splash tone0">
         <Logo />
-        <Illustration />
+        <div className="hero-art">
+          <picture>
+            <source
+              media="(prefers-reduced-motion:reduce)"
+              srcSet="/vectors/CodeSquare-Relief.svg"
+            />
+            <img fetchPriority="high" alt="" src="/vectors/CodeSquare-Motion.svg" />
+          </picture>
+        </div>
         <div className="intro">
           <h1>
-            Review the code that
+            Review the code.
             <br />
-            candidates submitted.
+            Keep the context.
           </h1>
-          <p>
-            Open a project, inspect the submitted commit and leave feedback on the relevant lines.
-          </p>
+          <p>Read the submitted version, leave notes and score each project in one place.</p>
         </div>
       </section>
       <main>
@@ -37,24 +46,42 @@ function Login() {
           className="stack"
           onSubmit={async (e) => {
             e.preventDefault()
+            const button = e.currentTarget.querySelector('.primary')!.getBoundingClientRect()
+            document.documentElement.style.setProperty(
+              '--launch-x',
+              button.x + button.width / 2 + 'px',
+            )
+            document.documentElement.style.setProperty(
+              '--launch-y',
+              button.y + button.height / 2 + 'px',
+            )
+            const start = performance.now()
             setPending(true)
             try {
               await api('/session', 'POST', Object.fromEntries(new FormData(e.currentTarget)))
+              if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                // Play one complete branded cycle on sign-in before the page reveal.
+                await new Promise((resolve) =>
+                  setTimeout(resolve, Math.max(0, 1450 - (performance.now() - start))),
+                )
+                document.documentElement.style.setProperty('--launch-x', '50vw')
+                document.documentElement.style.setProperty('--launch-y', '50vh')
+              }
               nav('/assignments')
             } catch (e: any) {
               setError(e.message)
-            } finally {
               setPending(false)
             }
           }}
         >
           <h1>Welcome back</h1>
-          <p>Sign in to your reviewer workspace.</p>
+          <p>Sign in to your review workspace.</p>
           <label>
             Email address
             <span className="with-icon">
               <Mail />
               <input
+                placeholder="name@company.com"
                 autoComplete="username"
                 name="email"
                 required
@@ -69,6 +96,7 @@ function Login() {
             <input
               id="password"
               type={visible ? 'text' : 'password'}
+              placeholder="Enter your password"
               autoComplete="current-password"
               name="password"
               required
@@ -85,19 +113,21 @@ function Login() {
           </div>
           <Alert>{error}</Alert>
           <button className="primary" disabled={pending}>
-            {info.demo ? 'Enter demo workspace' : 'Sign in'} <ArrowRight />
+            Sign in <ArrowUpRight />
           </button>
-          {info.demo && (
-            <small>
-              Local demo with fictional records. Changes last until the server stops. Use sample
-              data only.
-            </small>
-          )}
           <div className="hint row">
-            <CircleHelp />
-            Submitting a project? Open the assignment link your recruiter shared with you.
+            <Link2 />
+            <div>
+              <strong>Submitting a project?</strong>
+              <p>Use the assignment link your recruiter sent you.</p>
+            </div>
           </div>
         </form>
+        {pending && (
+          <div className="signing" role="status" aria-label="Signing in">
+            <Spinner />
+          </div>
+        )}
       </main>
     </div>
   )
@@ -127,6 +157,7 @@ function Owner() {
       <Top email={email} label={title} />
       <Suspense fallback={<Busy />}>
         <Routes>
+          <Route path="/review-queue" element={<Queue key="all" />} />
           <Route path="/assignments" element={<Home />} />
           <Route path="/assignments/new" element={<Builder />} />
           <Route path="/assignments/:id/edit" element={<Builder />} />
@@ -146,18 +177,22 @@ function Owner() {
   )
 }
 const root = createRoot(document.getElementById('root')!)
+root.render(
+  <div className="startup">
+    <Busy />
+  </div>,
+)
 init()
   .then(() =>
     root.render(
       <BrowserRouter>
-        <GlassFilter />
         <Suspense fallback={<Busy />}>
-          <Routes>
+          <Screens>
             <Route path="/login" element={<Login />} />
             <Route path="/a/:slug" element={<Portal />} />
             <Route path="/edit/:id" element={<Portal />} />
             <Route path="*" element={<Owner />} />
-          </Routes>
+          </Screens>
         </Suspense>
       </BrowserRouter>,
     ),
@@ -165,7 +200,7 @@ init()
   .catch(() =>
     root.render(
       <Busy
-        error="Cannot reach the server. Check that the API is running."
+        error="We couldn’t connect to CodeSquare. Check your connection and retry."
         reload={() => location.reload()}
       />,
     ),
