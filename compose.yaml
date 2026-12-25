@@ -1,0 +1,47 @@
+services:
+  app:
+    build: .
+    container_name: CodeSquare
+    init: true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/codesquare?replicaSet=rs0
+      TEST_MONGODB_URI: mongodb://mongo:27017/?replicaSet=rs0
+      HOST: 0.0.0.0
+      PORT: "3000"
+      OWNER_EMAIL: ${OWNER_EMAIL:-${CODESQUARE_OWNER_EMAIL:-}}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-${CODESQUARE_OWNER_PASSWORD:-}}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5173:5173"
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - .:/workspace
+      - modules:/workspace/node_modules
+  mongo:
+    image: mongo:8
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - |
+          try { rs.status() } catch (err) {
+            if (err.code !== 94) throw err;
+            rs.initiate({_id:"rs0",members:[{_id:0,host:"mongo:27017"}]});
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1)
+      interval: 5s
+      timeout: 10s
+      retries: 30
+volumes:
+  modules:
+  mongo_data:

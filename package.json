@@ -1,0 +1,54 @@
+{
+ "name": "codesquare",
+ "type": "module",
+ "private": true,
+ "version": "1.0.0",
+ "engines": {
+  "node": ">=22.13"
+ },
+ "scripts": {
+  "demo": "npm run build && node --import tsx scripts/demo.ts",
+  "start": "node --import tsx server/start.ts",
+  "dev": "concurrently -k \"node --import tsx --watch server/start.ts\" \"vite\"",
+  "check": "tsc --noEmit",
+  "test": "node --import tsx --test tests/*.test.ts",
+  "build": "vite build",
+  "format": "prettier --write client server scripts tests shared vite.config.ts",
+  "lint": "prettier --check client server scripts tests shared vite.config.ts",
+  "test:browser": "npm run build && node --import tsx scripts/browser.ts",
+  "test:github": "node --import tsx scripts/check-github.ts"
+ },
+ "dependencies": {
+  "@fontsource-variable/inter": "^5.2.5",
+  "dotenv": "^17.2.3",
+  "express": "^5.2.1",
+  "express-rate-limit": "^8.2.1",
+  "helmet": "^8.1.0",
+  "lucide-react": "^0.562.0",
+  "luxon": "^3.7.2",
+  "mongodb": "^6.21.0",
+  "multer": "^2.1.1",
+  "prismjs": "^1.30.0",
+  "react": "^19.2.0",
+  "react-dom": "^19.2.0",
+  "react-markdown": "^10.1.0",
+  "react-router-dom": "^7.12.0",
+  "tsx": "^4.21.0",
+  "zod": "^4.2.0"
+ },
+ "devDependencies": {
+  "@playwright/test": "^1.66.1",
+  "@types/express": "^5.0.6",
+  "@types/luxon": "^3.7.1",
+  "@types/multer": "^2.0.0",
+  "@types/node": "^24.10.0",
+  "@types/prismjs": "^1.26.5",
+  "@types/react": "^19.2.0",
+  "@types/react-dom": "^19.2.0",
+  "concurrently": "^9.2.1",
+  "mongodb-memory-server-core": "^10.4.1",
+  "prettier": "^3.7.4",
+  "typescript": "^5.9.3",
+  "vite": "^7.3.0"
+ }
+}

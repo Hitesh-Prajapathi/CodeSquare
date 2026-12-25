@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.DS_Store
+*.log
+coverage/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.code0/
+.playwright-mcp/
