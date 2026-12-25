@@ -16,11 +16,19 @@ import {
   CodeXml,
   Files,
   CalendarDays,
-  CircleCheck,
+  X,
+  ArrowUpRight,
+  CopyPlus,
+  ListChecks,
+  Gauge,
+  LockKeyhole,
+  ChevronLeft,
+  GripVertical,
   MessageSquarePlus,
   ArrowRight,
   Check,
   Plus,
+  Upload,
   ClipboardList,
   FileText,
   PanelsTopLeft,
@@ -39,13 +47,26 @@ import {
   presets,
   questions,
   ready,
+  stepProblem,
   rubric,
   configSchema,
-  secureUrl,
 } from '../shared/contracts'
-import { useQuery, Busy, api, Alert, DueInput, Share, Badge, display, info } from './ui'
+import {
+  useUnsavedDraft,
+  useQuery,
+  Busy,
+  api,
+  Alert,
+  DueInput,
+  Share,
+  Dialog,
+  Badge,
+  display,
+  info,
+} from './ui'
 import { cover, Illustration } from './visual'
 import './styles/builder.css'
+import { HtmlBrief } from './htmlBrief'
 import { CandidateForm } from './portal'
 export function Builder() {
   const { id } = useParams()
@@ -69,63 +90,15 @@ const fieldIcons = {
   demo: Video,
   documents: Paperclip,
 }
-const placeholders: Partial<Record<keyof typeof titles, string>> = {
-  name: 'Your name',
-  email: 'you@example.com',
-  title: 'Project name',
-  repository: 'https://github.com/owner/repo',
-  site: 'https://',
-  demo: 'https://',
-}
 const mainFields = Object.keys(fieldIcons) as (keyof typeof titles)[]
-function stepIssue(n: number, c: Config, hasFile: boolean): string {
-  if (n === 0) {
-    if (!c.title.trim()) return 'Add an assignment title to continue.'
-    if (c.mode === 'structured' && !c.brief.trim())
-      return 'Add assignment instructions to continue.'
-    if (c.mode === 'document') {
-      if (!hasFile && !c.briefUrl.trim()) return 'Attach a PDF or paste an HTTPS link to continue.'
-      if (!hasFile && !secureUrl.safeParse(c.briefUrl).success)
-        return 'Enter a valid HTTPS link to continue.'
-    }
-    if (c.mode === 'form' && !c.collects) return 'A form must collect submissions.'
-    if (c.collects) {
-      if (!c.deadlineAt || !Number.isFinite(Date.parse(c.deadlineAt)))
-        return 'Choose a deadline to continue.'
-      if (Date.parse(c.deadlineAt) <= Date.now()) return 'Choose a future deadline to continue.'
-      if (!c.zone.trim()) return 'Choose a time zone to continue.'
-    }
-    return ''
-  }
-  if (n === 1) {
-    if (
-      ![c.fields.repository, c.fields.site, c.fields.demo, c.fields.documents].includes('required')
-    )
-      return 'Require at least one deliverable to continue.'
-    if (c.questions.some((q) => !q.label.trim()))
-      return 'Complete or remove blank custom questions.'
-    return ''
-  }
-  if (n === 2) {
-    if (c.rubric.some((r) => !r.label.trim())) return 'Name every rubric criterion.'
-    if (new Set(c.rubric.map((r) => r.label.trim().toLowerCase())).size < c.rubric.length)
-      return 'Give each rubric criterion a unique name.'
-    if (c.rubric.some((r) => !Number.isInteger(r.max) || r.max < 1 || r.max > 100))
-      return 'Set each criterion maximum between 1 and 100.'
-    const sum = c.rubric.reduce((acc, r) => acc + r.max, 0)
-    if (sum !== 100) return 'Set rubric totals to 100 (currently ' + sum + ').'
-    return ''
-  }
-  return ''
-}
-function LivePreview({ config: c }: { config: Config }) {
+function LivePreview({ config: c, preview }: { config: Config; preview: () => void }) {
   const [small, size] = useState(false)
   const shown = keys.filter((k) => c.fields[k] && c.fields[k] !== 'off')
-  const required = shown.filter((k) => c.fields[k] === 'required')
+
   return (
     <aside className="live stack">
       <div className="row">
-        <strong className="caption">Candidate preview</strong>
+        <strong className="caption">Candidate view</strong>
         <button
           className="iconbtn push"
           title="Desktop preview"
@@ -146,7 +119,6 @@ function LivePreview({ config: c }: { config: Config }) {
       <div className={'panel mini ' + cover(c.title) + (small ? ' narrow' : '')}>
         <div className="banner">
           <Illustration />
-          <span className="tag demo">Preview</span>
         </div>
         <div className="mini-content">
           <h2>{c.title || 'Your assignment'}</h2>
@@ -156,10 +128,17 @@ function LivePreview({ config: c }: { config: Config }) {
               {display(c.deadlineAt, c.zone)}
             </small>
           )}
+          {c.mode !== 'form' && (
+            <button className="text" onClick={preview}>
+              <FileText />
+              Open brief <ArrowUpRight />
+            </button>
+          )}
+          <hr />
           {c.collects ? (
             <>
               {shown.map((k) => (
-                <div key={k} className="mini-field">
+                <div key={k} className={k === 'documents' ? 'mini-doc' : 'mini-field'}>
                   {k === 'documents' ? (
                     <span className="row">
                       <Paperclip />
@@ -167,8 +146,8 @@ function LivePreview({ config: c }: { config: Config }) {
                     </span>
                   ) : (
                     <>
-                      {titles[k]} {c.fields[k] === 'required' ? <b>*</b> : <span>(optional)</span>}
-                      <div>{placeholders[k] ?? titles[k]}</div>
+                      {k === 'repository' ? 'GitHub repository' : titles[k]}{' '}
+                      {c.fields[k] === 'required' ? <b>*</b> : <span>· optional</span>}
                     </>
                   )}
                 </div>
@@ -177,7 +156,6 @@ function LivePreview({ config: c }: { config: Config }) {
                 <div key={q.id} className="mini-field">
                   {q.label}
                   {q.required ? ' *' : ''}
-                  <div>Answer</div>
                 </div>
               ))}
             </>
@@ -186,12 +164,6 @@ function LivePreview({ config: c }: { config: Config }) {
           )}
         </div>
       </div>
-      {c.collects && (
-        <small className="row">
-          <CircleCheck />
-          {shown.length} visible fields · {required.length} required
-        </small>
-      )}
     </aside>
   )
 }
@@ -204,7 +176,8 @@ function Editor({ source }: { source?: Assignment }) {
   })
   const [file, pick] = useState<File>(),
     [removed, remove] = useState(false),
-    [step, move] = useState(source?.draftStep ?? 0),
+    [active, move] = useState(source?.draftStep ?? 0),
+    [reached, reach] = useState(source?.draftStep ?? 0),
     [message, error] = useState(''),
     [published, publish] = useState<Assignment>(),
     [pending, busy] = useState(false),
@@ -212,6 +185,9 @@ function Editor({ source }: { source?: Assignment }) {
     [proposed, propose] = useState(''),
     go = useNavigate(),
     [previous, remember] = useState('')
+  const [preview, showPreview] = useState(false)
+  const [reuse, showReuse] = useState(false)
+  const originals = useQuery<Assignment[]>(reuse ? '/assignments' : '')
   const [expanded, expand] = useState(false)
   const [pres, choose] = useState(
     () =>
@@ -222,48 +198,66 @@ function Editor({ source }: { source?: Assignment }) {
   const others = keys.filter((k) => !mainFields.includes(k))
   const filename = file?.name ?? (!removed ? source?.briefFile : undefined)
   function patch(v: Partial<Config>) {
+    if (v.mode && v.mode !== config.mode) {
+      reach(0)
+      move(0)
+      propose('')
+    }
     mark(true)
+    if (v.fields)
+      choose(
+        Object.entries(presets).find(([, policy]) =>
+          keys.every(
+            (k) => (policy[k as keyof typeof policy] ?? 'off') === (v.fields?.[k] ?? 'off'),
+          ),
+        )?.[0],
+      )
     set({ ...config, ...v })
     error('')
   }
   const validSteps = config.collects ? [0, 1, 2, 3] : [0, 3]
-  const stepIssues: Record<number, string> = {
-    0: stepIssue(0, config, !!filename),
-    1: stepIssue(1, config, !!filename),
-    2: stepIssue(2, config, !!filename),
-  }
-  let maxUnlockedIndex = 0
-  while (maxUnlockedIndex < validSteps.length - 1 && !stepIssues[validSteps[maxUnlockedIndex]]) {
-    maxUnlockedIndex++
-  }
-  const currentIssue = stepIssues[step] ?? ''
-  const nextBlocked = validSteps.indexOf(step) + 1 > maxUnlockedIndex
-  const blockerMessage = currentIssue || stepIssues[validSteps[maxUnlockedIndex]] || ''
-  const previewLocked = maxUnlockedIndex < validSteps.length - 1
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!config.deadlineAt) return
+    const wait = Date.parse(config.deadlineAt) - Date.now()
+    if (wait > 0 && wait < 2147483646) {
+      const timer = setTimeout(() => tick((i) => i + 1), wait + 1)
+      return () => clearTimeout(timer)
+    }
+  }, [config.deadlineAt])
+  const firstInvalid = validSteps.find((n) => stepProblem(config, n, !!filename)) ?? 3
+  const step = validSteps.includes(active) ? Math.min(active, firstInvalid) : 0
+  const issue = stepProblem(config, step, !!filename)
+  const locked = (n: number) =>
+    n > firstInvalid || (n !== 0 && validSteps[validSteps.indexOf(n) - 1] > reached)
   function change(n: number) {
-    const targetIdx = validSteps.indexOf(n)
-    if (targetIdx === -1 || targetIdx > maxUnlockedIndex) return
+    if (locked(n)) return
+    reach((v) => Math.max(n, v))
     move(n)
     window.scrollTo(0, 0)
     error('')
   }
-  useEffect(() => {
-    function warn(e: BeforeUnloadEvent) {
-      if (dirty) {
-        e.preventDefault()
-        e.returnValue = true
-      }
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  useUnsavedDraft(dirty)
   async function save(live: boolean) {
     if (pending) return
     error('')
-    const result = configSchema.safeParse(config)
+    const normalized = {
+      ...config,
+      briefUrl: config.mode === 'document' ? config.briefUrl : '',
+      brief: config.mode === 'structured' ? config.brief : '',
+    }
+    const result = configSchema.safeParse(normalized)
     if (!result.success) {
+      const field = String(result.error.issues[0].path[0])
       error(
-        'Check ' + result.error.issues[0].path.join(' ') + ' · ' + result.error.issues[0].message,
+        (
+          {
+            title: 'Add an assignment title.',
+            briefUrl: 'Enter an HTTPS link to the brief.',
+            rubric: 'Give every criterion a name and 1 to 100 whole points.',
+            questions: 'Enter a question of up to 250 characters.',
+          } as Record<string, string>
+        )[field] ?? 'Check the assignment settings.',
       )
       return
     }
@@ -276,7 +270,7 @@ function Editor({ source }: { source?: Assignment }) {
     body.append(
       'manifest',
       JSON.stringify({
-        config,
+        config: normalized,
         draftStep: step,
         expectedVersion: source?.version,
         removePDF: removed,
@@ -320,186 +314,166 @@ function Editor({ source }: { source?: Assignment }) {
   const total = rs.reduce((n, r) => r.max + n, 0)
   return (
     <main className="container builder">
-      <Link
-        className="back"
-        onClick={(e) => {
-          if (dirty && !confirm('Leave without saving?')) e.preventDefault()
-        }}
-        to="/assignments"
-      >
-        <ArrowLeft />
-        Assignments
-      </Link>
       <div className="row heading">
+        <Link
+          to="/assignments"
+          aria-label="Back to assignments"
+          className="button iconbtn"
+          onClick={(e) => {
+            if (dirty && !confirm('Leave without saving?')) e.preventDefault()
+          }}
+        >
+          <ArrowLeft />
+        </Link>
         <h1>{source ? 'Edit assignment' : 'New assignment'}</h1>
         <Badge text="Draft" />
         <button className="push" disabled={pending} onClick={() => save(false)}>
           <Save />
           Save draft
         </button>
-        {step < 3 && (
-          <button
-            className="primary"
-            disabled={previewLocked}
-            title={previewLocked ? stepIssues[validSteps[maxUnlockedIndex]] : undefined}
-            onClick={() => change(3)}
-          >
-            <Eye />
-            Preview
-          </button>
-        )}
+        <button onClick={() => showPreview(true)}>
+          <Eye />
+          Preview
+        </button>
       </div>
-      <div className={step === 3 ? 'builder-grid final' : 'builder-grid'}>
+      <div className="builder-grid">
         <aside className="rail">
-          <nav className="steps" aria-label="Assignment setup steps">
-            {validSteps.map((n, i) => {
-              const locked = i > maxUnlockedIndex
-              return (
-                <button
-                  key={n}
-                  disabled={locked}
-                  title={locked ? stepIssues[validSteps[maxUnlockedIndex]] : undefined}
-                  aria-current={step === n ? 'step' : undefined}
-                  className={step === n ? 'active' : step > n ? 'completed' : ''}
-                  onClick={() => change(n)}
-                >
-                  <span>{step > n ? <Check /> : i + 1}</span>
-                  {steps[n]}
-                </button>
-              )
-            })}
+          <nav className="steps">
+            {validSteps.map((n, i) => (
+              <button
+                key={n}
+                disabled={locked(n) || pending}
+                aria-current={step === n ? 'step' : undefined}
+                className={step === n ? 'active' : step > n ? 'completed' : ''}
+                onClick={() => change(n)}
+              >
+                <span>{step > n ? <Check /> : i + 1}</span>
+                {steps[n]}
+              </button>
+            ))}
           </nav>
-          <div className="rail-info stack">
-            <span className="caption">Current assignment</span>
-            <b>{config.title || 'Untitled assignment'}</b>
-            {config.collects && (
-              <small className="row">
-                <CalendarDays />
-                {display(config.deadlineAt, config.zone)}
-              </small>
-            )}
-          </div>
+          <hr />
+          <button className="text" onClick={() => showReuse(true)}>
+            <CopyPlus /> Reuse assignment
+          </button>
         </aside>
-        <div className="stack">
+        <div className="stack step-content" key={step}>
           {step === 0 && (
             <section className="panel stack">
-              <h2>What do you already have?</h2>
-              <div className="options">
-                {(
-                  [
-                    ['form', 'Form only', 'I already shared the brief.', ClipboardList],
-                    ['document', 'Existing document', 'Attach a PDF or paste a link.', FileText],
-                    [
-                      'structured',
-                      'Structured page',
-                      'Turn written instructions into a page.',
-                      PanelsTopLeft,
-                    ],
-                  ] as const
-                ).map(([mode, name, desc, Icon]) => (
-                  <button
-                    key={mode}
-                    className={config.mode === mode ? 'chosen' : ''}
-                    onClick={() =>
-                      patch({ mode, collects: mode === 'form' ? true : config.collects })
-                    }
-                  >
-                    <Icon />
-                    <b>{name}</b>
-                    <small>{desc}</small>
-                  </button>
-                ))}
-              </div>
+              <h2>Assignment brief</h2>
+              <p>Start with an existing brief or go straight to the form.</p>
               <label>
                 Assignment title
                 <input
                   maxLength={120}
                   value={config.title}
-                  placeholder="e.g. Software developer intern"
+                  placeholder="e.g. Software Developer Intern"
                   onChange={(e) => patch({ title: e.target.value })}
                 />
               </label>
-              {config.mode === 'document' && (
-                <>
-                  <label>
-                    Link to assignment
-                    <input
-                      disabled={!!filename}
-                      value={config.briefUrl}
-                      onChange={(e) => patch({ briefUrl: e.target.value })}
-                      placeholder="https://…"
-                    />
-                  </label>
-                  {filename ? (
-                    <div className="row">
-                      {filename}{' '}
-                      <button
-                        onClick={() => {
-                          pick(undefined)
-                          remove(true)
-                          mark(true)
-                        }}
-                      >
-                        Remove PDF
-                      </button>
+              <div className="stack compact">
+                <strong>What should candidates see?</strong>
+                <div className="segment presets">
+                  {(
+                    [
+                      ['document', 'Document', FileText],
+                      ['structured', 'Web page', PanelsTopLeft],
+                      ['form', 'Form only', ClipboardList],
+                    ] as const
+                  ).map(([mode, name, Icon]) => (
+                    <button
+                      key={mode}
+                      aria-pressed={config.mode === mode}
+                      onClick={() =>
+                        patch({ mode, collects: mode === 'form' ? true : config.collects })
+                      }
+                    >
+                      <Icon />
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                {config.mode === 'document' && (
+                  <>
+                    <div className="row attachment">
+                      <FileText />
+                      <div className="stack">
+                        <b>{filename ?? 'Attach a PDF'}</b>
+                        <small>
+                          {file
+                            ? 'PDF · ' + Math.ceil(file.size / 1024) + ' KB'
+                            : 'PDF · up to 5 MiB'}
+                        </small>
+                      </div>
+                      <label className="button push upload-label">
+                        <Upload />
+                        {filename ? 'Replace' : 'Choose PDF'}
+                        <input
+                          aria-label="Assignment PDF"
+                          disabled={!!config.briefUrl}
+                          type="file"
+                          accept=".pdf"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0]
+                            if (!f) return
+                            if (f.size > 5242880 || !f.name.toLowerCase().endsWith('.pdf')) {
+                              error('Choose a PDF up to 5 MiB.')
+                              e.target.value = ''
+                              return
+                            }
+                            error('')
+                            pick(f)
+                            remove(false)
+                            mark(true)
+                          }}
+                        />
+                      </label>
+                      {filename && (
+                        <button
+                          aria-label="Remove PDF"
+                          className="iconbtn"
+                          onClick={() => {
+                            pick(undefined)
+                            remove(true)
+                            mark(true)
+                          }}
+                        >
+                          <X />
+                        </button>
+                      )}
                     </div>
-                  ) : (
-                    <label>
-                      Or upload a PDF · 5 MiB maximum
-                      <input
-                        disabled={!!config.briefUrl}
-                        type="file"
-                        accept=".pdf"
-                        onChange={(e) => {
-                          pick(e.target.files?.[0])
-                          mark(true)
-                        }}
-                      />
-                    </label>
-                  )}
-                </>
-              )}
+                    {!filename && (
+                      <label>
+                        Or link to the assignment
+                        <input
+                          type="url"
+                          placeholder="https://"
+                          value={config.briefUrl}
+                          onChange={(e) => patch({ briefUrl: e.target.value })}
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
+              </div>
               {config.mode === 'structured' && (
                 <>
                   <label>
-                    Instructions
+                    Web page HTML
                     <textarea
-                      rows={10}
-                      maxLength={20000}
-                      placeholder={
-                        '## Task\nBuild a useful app.\n\n## Deliverables\n- GitHub repository'
-                      }
+                      className="html-code"
+                      rows={9}
+                      maxLength={60000}
+                      placeholder="Paste your HTML code for the web page here…"
                       value={config.brief}
                       onChange={(e) => patch({ brief: e.target.value })}
                     />
                   </label>
                   <small>
-                    Use Markdown headings and lists. The preview shows your published layout. Check
-                    dates against the configured deadline.
+                    Include embedded CSS and responsive layouts. Scripts, external resources and
+                    interactive forms are blocked.
                   </small>
-                  {info.format && (
-                    <button
-                      disabled={pending || !config.brief}
-                      onClick={async () => {
-                        if (
-                          !confirm(
-                            'Send only this brief to the configured OpenAI model for formatting?',
-                          )
-                        )
-                          return
-                        busy(true)
-                        try {
-                          propose((await api('/format', 'POST', { text: config.brief })).text)
-                        } catch (e: any) {
-                          error(e.message)
-                        } finally {
-                          busy(false)
-                        }
-                      }}
-                    >
-                      Format with AI
-                    </button>
-                  )}
+                  {config.brief.trim() && <HtmlBrief text={config.brief} />}
                   {previous && (
                     <button
                       onClick={() => {
@@ -507,62 +481,113 @@ function Editor({ source }: { source?: Assignment }) {
                         remember('')
                       }}
                     >
-                      Restore original brief
+                      Restore original HTML
                     </button>
-                  )}
-                  {proposed && (
-                    <div className="stack">
-                      <label>
-                        Proposed formatting
-                        <textarea readOnly rows={10} value={proposed} />
-                      </label>
-                      <div className="row">
-                        <button
-                          onClick={() => {
-                            remember(config.brief)
-                            patch({ brief: proposed })
-                            propose('')
-                          }}
-                        >
-                          Apply after review
-                        </button>
-                        <button onClick={() => propose('')}>Discard</button>
-                      </div>
-                    </div>
                   )}
                 </>
               )}
+              {info.groq && (
+                <button
+                  disabled={pending || !config.title.trim()}
+                  onClick={async () => {
+                    const pdfSource = config.mode === 'document' && !!filename
+                    if (config.mode === 'document' && !pdfSource) {
+                      error('For linked briefs, paste the text in Web page or upload a PDF first.')
+                      return
+                    }
+                    if (
+                      !confirm(
+                        'Send the selected brief and public form configuration to Groq to draft a web page?',
+                      )
+                    )
+                      return
+                    const form = new FormData()
+                    form.append(
+                      'manifest',
+                      JSON.stringify({
+                        title: config.title,
+                        text: config.mode === 'structured' ? config.brief : '',
+                        fields: config.collects
+                          ? keys
+                              .filter((k) => config.fields[k] && config.fields[k] !== 'off')
+                              .map(
+                                (k) =>
+                                  titles[k] +
+                                  (config.fields[k] === 'required' ? ' (required)' : ' (optional)'),
+                              )
+                          : [],
+                        questions: config.collects ? config.questions.map((q) => q.label) : [],
+                        source: pdfSource && !file ? source?.id : undefined,
+                      }),
+                    )
+                    if (pdfSource && file) form.append('brief', file)
+                    busy(true)
+                    error('')
+                    try {
+                      propose((await api('/webpage', 'POST', form)).html)
+                    } catch (e: any) {
+                      error(e.message)
+                    } finally {
+                      busy(false)
+                    }
+                  }}
+                >
+                  {pending ? 'Working…' : 'Convert to HTML with Groq'}
+                </button>
+              )}
+              {proposed && (
+                <div className="stack">
+                  <b>Proposed web page</b>
+                  <HtmlBrief text={proposed} />
+                  <div className="row wrap">
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        remember(config.brief)
+                        patch({ mode: 'structured', brief: proposed })
+                        propose('')
+                      }}
+                    >
+                      Use this web page
+                    </button>
+                    <button onClick={() => propose('')}>Discard</button>
+                  </div>
+                </div>
+              )}
               {config.mode !== 'form' && (
-                <label className="row">
+                <label className="row option">
                   <input
+                    className="switch"
                     type="checkbox"
                     checked={config.collects}
                     onChange={(e) => patch({ collects: e.target.checked })}
                   />
-                  Collect submissions on this page
+                  <span>
+                    <b>Accept submissions</b>
+                    <small>Candidates can submit projects through the same link.</small>
+                  </span>
                 </label>
               )}
               {config.collects && (
-                <div className="split">
-                  <label>
-                    Deadline
-                    <DueInput
-                      value={config.deadlineAt}
-                      zone={config.zone}
-                      change={(deadlineAt) => patch({ deadlineAt })}
-                    />
-                  </label>
+                <>
+                  <DueInput
+                    value={config.deadlineAt}
+                    zone={config.zone}
+                    change={(deadlineAt) => patch({ deadlineAt })}
+                  />
                   <label>
                     Time zone
                     <select value={config.zone} onChange={(e) => patch({ zone: e.target.value })}>
                       {[
                         ...new Set(['Asia/Kolkata', 'UTC', ...Intl.supportedValuesOf('timeZone')]),
                       ].map((t) => (
-                        <option key={t}>{t}</option>
+                        <option key={t} value={t}>
+                          {t === 'Asia/Kolkata' ? 'India Standard Time (UTC+05:30)' : t}
+                        </option>
                       ))}
                     </select>
                   </label>
-                </div>
+                </>
               )}
             </section>
           )}
@@ -570,8 +595,8 @@ function Editor({ source }: { source?: Assignment }) {
             <>
               <section className="panel stack">
                 <div>
-                  <h2>Submission fields</h2>
-                  <p>Choose what candidates can submit and which fields they must fill in.</p>
+                  <h2>Submission form</h2>
+                  <p>Choose what to collect and which fields candidates must fill in.</p>
                 </div>
                 <div className="segment presets">
                   {Object.entries(presets).map(([name, fields]) => (
@@ -602,7 +627,7 @@ function Editor({ source }: { source?: Assignment }) {
                       <div className="fieldrow" key={k}>
                         <span className="row">
                           <Icon />
-                          {titles[k]}
+                          {k === 'repository' ? 'GitHub repository' : titles[k]}
                         </span>
                         <input
                           aria-label={'Show ' + titles[k]}
@@ -644,12 +669,6 @@ function Editor({ source }: { source?: Assignment }) {
                     {expanded ? 'Show fewer fields' : 'Show ' + others.length + ' more fields'}
                   </button>
                 </div>
-                {expanded && (
-                  <small>
-                    ZIP upload is unavailable in this release. Require a repository, site, demo or
-                    document.
-                  </small>
-                )}
                 {config.fields.email !== 'required' && (
                   <small className="warn">
                     Duplicate detection is limited for entries without an email.
@@ -658,7 +677,11 @@ function Editor({ source }: { source?: Assignment }) {
                 <details className="questions" open={qs.length > 0 || undefined}>
                   <summary className="row">
                     <MessageSquarePlus />
-                    Custom questions ({qs.length}) <span className="push">Edit questions</span>
+                    Custom questions <span className="count">{qs.length}</span>{' '}
+                    <span className="push row">
+                      <Plus />
+                      Add question
+                    </span>
                     <ChevronDown />
                   </summary>
                   <div className="stack">
@@ -741,52 +764,104 @@ function Editor({ source }: { source?: Assignment }) {
           )}
           {step === 2 && (
             <section className="panel stack">
-              <h2>Manual review rubric</h2>
-              <p>Only the reviewer can see these criteria. Maximum scores must total 100.</p>
-              <div className="row">
-                <button onClick={() => patch({ rubric })}>Frigga template</button>
+              <h2>Review settings</h2>
+              <p>These criteria are visible only to reviewers.</p>
+              {info.groq && (
+                <details>
+                  <summary>Assistant requirements · optional</summary>
+                  <label>
+                    Private project requirements
+                    <textarea
+                      maxLength={2600}
+                      rows={4}
+                      value={config.reviewBrief ?? ''}
+                      onChange={(e) => patch({ reviewBrief: e.target.value })}
+                      placeholder="Summarise the requirements for form-only or linked assignments…"
+                    />
+                  </label>
+                  <small>
+                    This summary replaces brief extraction for Groq. Keep scores in the rubric
+                    below.
+                  </small>
+                </details>
+              )}
+              <div className="segment presets">
                 <button
-                  onClick={() =>
-                    patch({ rubric: [{ label: 'Technical review', id: 'c0', max: 100 }] })
-                  }
+                  aria-pressed={rs.length !== 1}
+                  onClick={() => {
+                    if (rs.length === 1) patch({ rubric })
+                  }}
                 >
+                  <ListChecks />
+                  Rubric
+                </button>
+                <button
+                  aria-pressed={rs.length === 1}
+                  onClick={() => {
+                    if (rs.length !== 1)
+                      patch({ rubric: [{ label: 'Technical review', id: 'c0', max: 100 }] })
+                  }}
+                >
+                  <Gauge />
                   Single score
                 </button>
               </div>
-              {rs.map((r, i) => (
-                <div key={r.id} className="row">
-                  <input
-                    aria-label={'Criterion ' + (i + 1)}
-                    value={r.label}
-                    onChange={(e) =>
-                      patch({
-                        rubric: rs.map((v) => (v === r ? { ...v, label: e.target.value } : v)),
-                      })
-                    }
-                  />
-                  <input
-                    aria-label={'Maximum ' + (i + 1)}
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={r.max || ''}
-                    onChange={(e) =>
-                      patch({
-                        rubric: rs.map((v) =>
-                          v === r ? { ...v, max: Number(e.target.value) } : v,
-                        ),
-                      })
-                    }
-                  />
-                  <button
-                    disabled={rs.length === 1}
-                    title="Remove criterion"
-                    onClick={() => patch({ rubric: rs.filter((v) => v !== r) })}
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              ))}
+              <div className="row">
+                <b>Scoring criteria</b>
+                <small>{rs.length} of 10</small>
+                <small className="push">Points</small>
+              </div>
+              <div>
+                {rs.map((r, i) => (
+                  <div className="criterion row" key={r.id}>
+                    <button
+                      className="iconbtn"
+                      title="Move criterion up"
+                      aria-label={'Move criterion ' + (i + 1) + ' up'}
+                      disabled={i === 0}
+                      onClick={() => {
+                        const list = [...rs]
+                        list.splice(i, 1)
+                        list.splice(i - 1, 0, r)
+                        patch({ rubric: list })
+                      }}
+                    >
+                      <GripVertical />
+                    </button>
+                    <input
+                      aria-label={'Criterion ' + (i + 1)}
+                      value={r.label}
+                      onChange={(e) =>
+                        patch({
+                          rubric: rs.map((v) => (v === r ? { ...v, label: e.target.value } : v)),
+                        })
+                      }
+                    />
+                    <input
+                      aria-label={'Maximum ' + (i + 1)}
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={r.max || ''}
+                      onChange={(e) =>
+                        patch({
+                          rubric: rs.map((v) =>
+                            v === r ? { ...v, max: Number(e.target.value) } : v,
+                          ),
+                        })
+                      }
+                    />
+                    <button
+                      disabled={rs.length === 1}
+                      className="iconbtn"
+                      title="Remove criterion"
+                      onClick={() => patch({ rubric: rs.filter((v) => v !== r) })}
+                    >
+                      <X />
+                    </button>
+                  </div>
+                ))}
+              </div>
               <div className="row">
                 <button
                   disabled={rs.length >= 10}
@@ -797,66 +872,164 @@ function Editor({ source }: { source?: Assignment }) {
                   <Plus />
                   Add criterion
                 </button>
-                <b className="push">Total {total} / 100</b>
+                <b className={'push ' + (total === 100 ? '' : 'warn')}>
+                  {total} points total{total !== 100 ? ' · need 100' : ''}
+                </b>
               </div>
             </section>
           )}
           {step === 3 && (
-            <>
-              <p className="notice">
-                Candidate preview · Publishing locks the form and rubric. You can still change the
-                deadline.
-              </p>
-              <CandidateForm
-                preview
-                config={{
-                  ...config,
-                  slug: source?.id ?? '',
-                  serverNow: new Date().toISOString(),
-                  briefFile: filename,
-                }}
-              />
-            </>
+            <section className="panel stack">
+              <h2>Ready to publish?</h2>
+              <p>Review the details before sharing this assignment.</p>
+              <div>
+                {(
+                  [
+                    [
+                      0,
+                      FileText,
+                      'Assignment brief',
+                      config.mode === 'form'
+                        ? 'Form only'
+                        : config.mode === 'structured'
+                          ? 'Web page'
+                          : filename || config.briefUrl || 'Add a document',
+                    ],
+                    [0, CalendarDays, 'Deadline', display(config.deadlineAt, config.zone)],
+                    [
+                      1,
+                      ClipboardList,
+                      'Submission form',
+                      Object.values(config.fields).filter((v) => v !== 'off').length +
+                        ' fields · ' +
+                        Object.values(config.fields).filter((v) => v === 'required').length +
+                        ' required',
+                    ],
+                    [
+                      2,
+                      ListChecks,
+                      'Review rubric',
+                      rs.length +
+                        (rs.length === 1 ? ' criterion' : ' criteria') +
+                        ' · ' +
+                        total +
+                        ' points',
+                    ],
+                  ] as const
+                ).map(
+                  ([n, Icon, label, value], i) =>
+                    (i === 0 || config.collects) && (
+                      <div className="row summaryrow" key={label}>
+                        <Icon />
+                        <div>
+                          <b>{label}</b>
+                          <small>{value}</small>
+                        </div>
+                        <button
+                          className="push"
+                          aria-label={'Edit ' + label}
+                          onClick={() => change(n)}
+                        >
+                          Edit
+                        </button>
+                      </div>
+                    ),
+                )}
+              </div>
+              <div className="notice">
+                <LockKeyhole />
+                {config.collects
+                  ? 'Publishing locks the brief, fields and rubric. You can still change the deadline.'
+                  : 'Publishing locks this brief.'}
+              </div>
+              <button className="text" onClick={() => showPreview(true)}>
+                Open candidate preview <ArrowUpRight />
+              </button>
+            </section>
           )}
           <Alert>{message}</Alert>
-          <div className="row wrap">
-            {step > 0 && (
-              <button onClick={() => change(validSteps[validSteps.indexOf(step) - 1])}>Back</button>
-            )}
-            {step < 3 && nextBlocked && blockerMessage && (
-              <small className="step-hint" role="status">
-                {blockerMessage}
-              </small>
-            )}
+          {issue && !message && (
+            <small className="step-hint" role="status">
+              <LockKeyhole />
+              {issue}
+            </small>
+          )}
+          <div className="row step-buttons">
+            <button
+              className="text"
+              onClick={() => {
+                if (step > 0) change(validSteps[validSteps.indexOf(step) - 1])
+                else if (!dirty || confirm('Leave without saving?')) go('/assignments')
+              }}
+            >
+              <ChevronLeft />
+              {step === 0 ? 'Cancel' : 'Back'}
+            </button>
             {step === 3 ? (
               <button className="primary push" disabled={pending} onClick={() => save(true)}>
-                Publish link <ArrowRight />
+                Publish assignment <ArrowRight />
               </button>
             ) : (
               <button
                 className="primary push"
-                disabled={nextBlocked}
-                title={nextBlocked ? blockerMessage : undefined}
-                aria-label={step === 2 || !config.collects ? 'Preview assignment' : 'Continue'}
+                disabled={pending || !!issue}
                 onClick={() => change(validSteps[validSteps.indexOf(step) + 1])}
               >
-                {step === 2 || !config.collects ? (
-                  <>
-                    <Eye />
-                    Preview
-                  </>
-                ) : step === 1 ? (
-                  'Review settings'
-                ) : (
-                  'Continue'
-                )}{' '}
+                {steps[validSteps[validSteps.indexOf(step) + 1]]}
                 <ArrowRight />
               </button>
             )}
           </div>
         </div>
-        {step !== 3 && <LivePreview config={config} />}
+        <LivePreview config={config} preview={() => showPreview(true)} />
       </div>
+      {preview && (
+        <Dialog title="Candidate preview" close={() => showPreview(false)}>
+          <CandidateForm
+            preview
+            config={{
+              ...config,
+              slug: source?.id ?? '',
+              serverNow: new Date().toISOString(),
+              briefFile: filename,
+            }}
+          />
+        </Dialog>
+      )}
+      {reuse && (
+        <Dialog title="Reuse assignment" close={() => showReuse(false)}>
+          <div className="stack">
+            {!originals.data ? (
+              <Busy {...originals} />
+            ) : !originals.data.length ? (
+              <p>Save an assignment first to reuse its settings.</p>
+            ) : (
+              originals.data.map((a) => (
+                <button
+                  key={a.id}
+                  disabled={pending}
+                  onClick={async () => {
+                    if (dirty && !confirm('Discard unsaved changes and open a new copy?')) return
+                    busy(true)
+                    try {
+                      const copy = await api('/assignments/' + a.id + '/reuse', 'POST')
+                      go('/assignments/' + copy.id + '/edit')
+                    } catch (e: any) {
+                      showReuse(false)
+                      error(e.message)
+                    } finally {
+                      busy(false)
+                    }
+                  }}
+                >
+                  {a.title}
+                  <CopyPlus />
+                </button>
+              ))
+            )}
+          </div>
+        </Dialog>
+      )}
       {published && <Share a={published} close={() => go('/assignments')} />}
     </main>
   )

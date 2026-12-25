@@ -3,7 +3,13 @@ import { useParams } from 'react-router-dom'
 import {
   Plus,
   LockKeyhole,
-  KeyRound,
+  Check,
+  CalendarClock,
+  GitCommitHorizontal,
+  Pencil,
+  Globe,
+  GitFork,
+  X,
   Download,
   ShieldCheck,
   RefreshCw,
@@ -13,14 +19,14 @@ import {
   Clock,
   ArrowRight,
   GitBranch,
-  Upload,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react'
-import { Alert, Busy, Top, CopyLink, api, info, External, display, base, Failure } from './ui'
-import { cover, Illustration } from './visual'
+import { Alert, Busy, Top, CopyLink, api, linkFor, External, display, base, Failure } from './ui'
+import { reveal } from './motion'
+import { cover, Illustration, Spinner } from './visual'
 import './styles/portal.css'
-import { Prose } from './markdown'
+import { HtmlBrief } from './htmlBrief'
 import {
   keys,
   titles,
@@ -42,6 +48,7 @@ export function Portal() {
   const [key] = useState(() => (id ? location.hash.slice(1) : random()))
   const [data, set] = useState<Details>(),
     [message, error] = useState(''),
+    [closed, lock] = useState(false),
     [nonce, retry] = useState(0)
   useEffect(() => {
     if (id) history.replaceState(null, '', location.pathname)
@@ -69,6 +76,7 @@ export function Portal() {
             timer = window.setTimeout(() => read(), 15000)
             return
           }
+          lock(e.status === 410)
           set(undefined)
           error(e.message)
         }
@@ -88,23 +96,37 @@ export function Portal() {
       <Top />
       <main className="public">
         {message ? (
-          <section className="panel empty">
-            <Clock />
-            <h2>{message}</h2>
+          <section className="panel empty closed">
+            {closed ? <LockKeyhole /> : <Clock />}
+            <h1>{closed ? 'Submissions are closed' : 'Unable to open this assignment'}</h1>
+            <p>{message}</p>
+            {closed && (
+              <p>
+                If the recruiter extends the deadline, reopen the same link to submit or edit your
+                project.
+              </p>
+            )}
             <button
               onClick={() => {
                 error('')
                 retry((n) => n + 1)
               }}
             >
-              Refresh
+              <RefreshCw />
+              Check again
             </button>
           </section>
         ) : data ? (
           <CandidateForm
             {...data}
+            key={data.entry?.no ?? 0}
+            onEdit={(entry) => {
+              history.replaceState(history.state, '', '/edit/' + entry.submissionId)
+              set({ ...data, entry })
+            }}
             editKey={key}
             expired={(msg) => {
+              lock(true)
               set(undefined)
               error(msg)
             }}
@@ -122,7 +144,13 @@ export function CandidateForm({
   editKey = '',
   preview = false,
   expired,
-}: Details & { preview?: boolean; editKey?: string; expired?: (e: string) => void }) {
+  onEdit,
+}: Details & {
+  onEdit?: (v: Revision) => void
+  preview?: boolean
+  editKey?: string
+  expired?: (e: string) => void
+}) {
   const [fields, setFields] = useState<Submission['fields']>(entry?.fields ?? {}),
     [answers, answer] = useState<Record<string, string>>(entry?.answers ?? {}),
     [docs, setDocs] = useState<Attachment[]>(entry?.documents ?? [])
@@ -134,6 +162,7 @@ export function CandidateForm({
   const [msg, error] = useState(''),
     [errors, invalid] = useState<Record<string, string>>({}),
     [receipt, saved] = useState<Revision>()
+  const [docIndex, expandDoc] = useState(-1)
   const sequence = useRef(0),
     requestId = useRef(crypto.randomUUID())
   const [remaining, clock] = useState(0)
@@ -167,6 +196,20 @@ export function CandidateForm({
       if (current === sequence.current) wait(false)
     }
   }
+  useEffect(() => {
+    if (
+      preview ||
+      !fields.repository ||
+      same ||
+      !/^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/i.test(fields.repository.trim())
+    )
+      return
+    const t = setTimeout(() => {
+      if (sequence.current === start) void verify()
+    }, 520)
+    const start = sequence.current
+    return () => clearTimeout(t)
+  }, [fields.repository, same])
   async function download(d: Attachment) {
     const r = await fetch(base + '/entries/' + entry?.submissionId + '/assets/' + d.assetId, {
       headers: { 'X-Edit-Key': editKey },
@@ -204,6 +247,20 @@ export function CandidateForm({
       documents,
     }
     const errs = validateValues(a, values)
+    if (
+      docs.some(
+        (d) =>
+          !d.title.trim() ||
+          (!d.file && !d.url && !d.assetId) ||
+          (d.url && !/^https:\/\//i.test(d.url)),
+      )
+    )
+      errs.documents = 'Give each document a title and a PDF or HTTPS link.'
+    if (
+      docs.some((d) => (d.file?.size ?? 0) > 5242880) ||
+      docs.reduce((sum, d) => sum + (d.file?.size ?? d.size ?? 0), 0) > 10485760
+    )
+      errs.documents = 'Each PDF must be within 5 MiB and the total within 10 MiB.'
     invalid(errs)
     if (Object.keys(errs).length) {
       error('Check the highlighted fields.')
@@ -249,8 +306,10 @@ export function CandidateForm({
         body,
         { 'X-Edit-Key': editKey, 'Idempotency-Key': requestId.current },
       )
-      saved(response)
-      window.scrollTo(0, 0)
+      reveal(() => {
+        saved(response)
+        window.scrollTo(0, 0)
+      })
     } catch (e: any) {
       if (e.status === 409 && e.message.includes('branch moved')) {
         store(undefined)
@@ -270,37 +329,65 @@ export function CandidateForm({
     const list = [...docs]
     ;[list[i], list[to]] = [list[to], list[i]]
     setDocs(list)
+    expandDoc(to)
   }
   if (receipt) {
-    const url = location.origin + '/edit/' + receipt.submissionId + '#' + editKey
+    const url = linkFor('/edit/' + receipt.submissionId + '#' + editKey)
     return (
       <section className="panel stack receipt">
-        <CheckCircle2 />
-        <h1>{entry ? 'Changes saved' : 'Project submitted'}</h1>
-        <p>
-          {a.title} · Revision {receipt.no}
-        </p>
-        <div className="notice stack">
-          <b>Receipt {receipt.submissionId.slice(0, 8)}</b>
-          <small>{display(receipt.acceptedAt, a.zone)}</small>
-          {receipt.repo && <code>Commit {receipt.repo.sha.slice(0, 9)}</code>}
+        <div className="rechead">
+          <Check />
+          <h1>{entry ? 'Changes saved' : 'Project submitted'}</h1>
+          <p>
+            {a.title} · {display(receipt.acceptedAt, a.zone)}
+          </p>
         </div>
-        <h2 className="row">
-          <KeyRound /> Save your private edit link
-        </h2>
-        <p>
-          Anyone with this link can access your submission until {display(a.deadlineAt, a.zone)}.
-          Save it now. There is no email recovery.
-        </p>
-        <input
-          type="password"
-          readOnly
-          autoComplete="off"
-          aria-label="Private edit link"
-          value={url}
-        />
-        <div className="row wrap">
-          <CopyLink url={url} text="Copy private link" />
+        <div className="recdata stack">
+          {receipt.fields.title && (
+            <div>
+              Project <strong>{receipt.fields.title}</strong>
+            </div>
+          )}
+          <div>
+            Revision <strong>{receipt.no}</strong>
+          </div>
+          {receipt.repo && (
+            <div>
+              Commit{' '}
+              <span className="row">
+                <GitBranch />
+                {receipt.repo.branch}
+                <GitCommitHorizontal />
+                <code>{receipt.repo.sha.slice(0, 7)}</code>
+              </span>
+            </div>
+          )}
+          <div>
+            Edit until <strong>{display(a.deadlineAt, a.zone)}</strong>
+          </div>
+        </div>
+        <div className="private stack compact">
+          <h2 className="row">
+            <LockKeyhole />
+            Save your private link
+          </h2>
+          <p>
+            Anyone with this link can edit your submission until the deadline. Save it before you
+            leave this page.
+          </p>
+          <div className="with-icon private-link">
+            <LockKeyhole />
+            <input
+              type="password"
+              readOnly
+              autoComplete="off"
+              aria-label="Private edit link"
+              value={url}
+            />
+            <CopyLink url={url} text="Copy link" />
+          </div>
+        </div>
+        <div className="row wrap receipt-actions">
           <a
             download="CodeSquare-receipt.txt"
             className="button"
@@ -317,18 +404,18 @@ export function CandidateForm({
             Download receipt
           </a>
           <button
-            className="text"
-            onClick={() => {
-              if (entry) {
-                location.hash = editKey
-                location.reload()
-              } else location.assign(url)
-            }}
+            className="button push"
+            onClick={() =>
+              reveal(() => {
+                onEdit?.(receipt)
+                window.scrollTo(0, 0)
+              })
+            }
           >
+            <Pencil />
             Edit submission
           </button>
         </div>
-        <small>Pushing code to GitHub alone does not update your submitted version.</small>
       </section>
     )
   }
@@ -338,49 +425,47 @@ export function CandidateForm({
         <section className={'panel brief ' + cover(a.title)}>
           <div className="banner">
             <Illustration />
-            <span className="tag open">
-              {preview ? 'Preview' : entry ? 'Private' : a.collects ? 'Open' : 'Brief'}
-            </span>
           </div>
           <div className="briefbody stack">
             <span className="caption">
               {entry ? 'Your submission' : a.mode === 'form' ? 'Assignment' : 'Assignment brief'}
             </span>
             <h1>{entry?.fields.title || a.title || 'Your assignment'}</h1>
-            {entry && (
-              <>
-                {entry.fields.title && entry.fields.title !== a.title && <p>{a.title}</p>}
-                <div className="saved-data stack compact">
-                  <div className="row">
-                    Current revision <code className="pin push">v{entry.no}</code>
-                  </div>
-                  <div className="row">
-                    Saved <span className="push">{display(entry.acceptedAt, a.zone)}</span>
-                  </div>
-                  {entry.repo && (
-                    <div className="row">
-                      Commit <code className="pin push">{entry.repo.sha.slice(0, 8)}</code>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
+            {entry && entry.fields.title && entry.fields.title !== a.title && <p>{a.title}</p>}
             {a.collects && (
-              <div>
-                <small className="row">
-                  <Clock />
-                  {entry ? 'Edit until ' : 'Due '}
-                  {display(a.deadlineAt, a.zone)}
-                </small>
-                {!preview && (
+              <div className="row brief-due">
+                <CalendarClock />
+                <div>
+                  <b>
+                    {entry ? 'Edit until ' : 'Due '}
+                    {display(a.deadlineAt, a.zone).split(' · ')[0]}
+                  </b>
                   <small>
-                    {remaining >= 1440 ? Math.floor(remaining / 1440) + 'd ' : ''}
-                    {Math.floor(remaining / 60) % 24}h {remaining % 60}m remaining
+                    {display(a.deadlineAt, a.zone).split(' · ')[1]}
+                    {!preview &&
+                      ' · ' +
+                        (remaining >= 1440 ? Math.floor(remaining / 1440) + 'd ' : '') +
+                        (Math.floor(remaining / 60) % 24) +
+                        'h ' +
+                        (remaining % 60) +
+                        'm left'}
                   </small>
+                </div>
+              </div>
+            )}
+            {entry && (
+              <div className="saved-data stack">
+                <div className="row">
+                  Current revision <code className="push">{entry.no}</code>
+                </div>
+                {entry.repo && (
+                  <div className="row">
+                    Submitted commit<code className="push">{entry.repo.sha.slice(0, 7)}</code>
+                  </div>
                 )}
               </div>
             )}
-            {a.mode === 'structured' && <Prose text={a.brief} />}
+            {a.mode === 'structured' && <HtmlBrief text={a.brief} />}
             {a.mode === 'document' &&
               (a.briefFile ? (
                 preview ? (
@@ -394,7 +479,7 @@ export function CandidateForm({
               ) : (
                 <External href={a.briefUrl}>Open assignment</External>
               ))}
-            {a.mode !== 'form' && (
+            {a.mode === 'structured' && !preview && (
               <div className="row noprint">
                 {a.collects && (
                   <a className="ext" href="#submit">
@@ -430,11 +515,11 @@ export function CandidateForm({
             <h2>{entry ? 'Edit submission' : 'Submit your project'}</h2>
             <p>
               {entry
-                ? 'Saving changes creates a new revision. Your previous work stays on record.'
-                : 'Fields marked * are required. Use public links without passwords or tokens.'}
+                ? 'Saving creates a new revision. Your earlier submission stays on record.'
+                : 'Fields marked with an asterisk are required.'}
             </p>
           </div>
-          {info.demo && <small className="notice">Local demo · Use fictional details only.</small>}
+
           <fieldset className="field-grid" disabled={pending}>
             {keys.map((k) => {
               const policy = a.fields[k]
@@ -453,102 +538,159 @@ export function CandidateForm({
                 return (
                   <div className={'stack compact field field-' + k} key={k}>
                     <b>{label}</b>
-                    <small>Up to five labelled PDFs or links. 5 MiB each, 10 MiB combined.</small>
-                    {docs.map((d, i) => (
-                      <div className="doc stack compact" key={i}>
-                        <div className="row">
-                          <input
-                            required
-                            aria-label="Document title"
-                            placeholder="Title, e.g. Architecture"
-                            value={d.title}
-                            onChange={(e) => editDoc(i, { ...d, title: e.target.value })}
-                          />
-                          <button
-                            type="button"
-                            title="Move up"
-                            disabled={i === 0}
-                            onClick={() => reorder(i, i - 1)}
-                          >
-                            <ArrowUp />
+                    {docIndex >= 0 && (
+                      <small>Up to five labelled PDFs or links. 5 MiB each, 10 MiB combined.</small>
+                    )}
+                    {docs.map((d, i) =>
+                      docIndex !== i && d.title && (d.file || d.assetId || d.url) ? (
+                        <div className="row docrow" key={i}>
+                          <FileText />
+                          <div>
+                            <b>{d.title}</b>
+                            <small>
+                              {d.url ||
+                                (d.file?.name ?? d.filename) +
+                                  ' · ' +
+                                  Math.ceil((d.file?.size ?? d.size ?? 0) / 1024) +
+                                  ' KB'}
+                            </small>
+                          </div>
+                          <button type="button" className="push" onClick={() => expandDoc(i)}>
+                            Edit
                           </button>
                           <button
                             type="button"
-                            title="Move down"
-                            disabled={i === docs.length - 1}
-                            onClick={() => reorder(i, i + 1)}
-                          >
-                            <ArrowDown />
-                          </button>
-                          <button
-                            type="button"
-                            title="Remove"
-                            onClick={() => setDocs(docs.filter((_, j) => i !== j))}
-                          >
-                            <Trash2 />
-                          </button>
-                        </div>
-                        <div className="row wrap">
-                          <select
-                            aria-label="Document type"
-                            value={d.url !== undefined ? 'link' : 'pdf'}
-                            onChange={(e) => {
-                              if (
-                                (d.file || d.assetId || d.url) &&
-                                !confirm('Replace the current document?')
-                              )
-                                return
-                              editDoc(
-                                i,
-                                e.target.value === 'link'
-                                  ? { title: d.title, url: '' }
-                                  : { title: d.title },
-                              )
+                            aria-label="Remove document"
+                            className="iconbtn"
+                            onClick={() => {
+                              setDocs(docs.filter((_, j) => i !== j))
+                              expandDoc(-1)
                             }}
                           >
-                            <option value="pdf">PDF file</option>
-                            <option value="link">HTTPS link</option>
-                          </select>
-                          {d.url !== undefined ? (
-                            <input
-                              required
-                              aria-label="Document URL"
-                              type="url"
-                              value={d.url}
-                              onChange={(e) => editDoc(i, { ...d, url: e.target.value })}
-                            />
-                          ) : d.file || d.assetId ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={!d.assetId}
-                                onClick={() => download(d)}
-                              >
-                                {d.file?.name ?? d.filename} ·{' '}
-                                {Math.ceil((d.file?.size ?? d.size ?? 0) / 1024)} KiB
-                              </button>
-                              <button type="button" onClick={() => editDoc(i, { title: d.title })}>
-                                Replace
-                              </button>
-                            </>
-                          ) : (
-                            <input
-                              type="file"
-                              aria-label="Upload PDF"
-                              required
-                              accept=".pdf"
-                              onChange={(e) =>
-                                editDoc(i, { title: d.title, file: e.target.files?.[0] })
-                              }
-                            />
-                          )}
+                            <X />
+                          </button>
                         </div>
-                      </div>
-                    ))}
+                      ) : (
+                        <div className="doc stack compact" key={i}>
+                          <div className="row">
+                            <input
+                              required
+                              maxLength={80}
+                              aria-label="Document title"
+                              placeholder="Title, e.g. Architecture"
+                              value={d.title}
+                              onChange={(e) => editDoc(i, { ...d, title: e.target.value })}
+                            />
+                            <button
+                              type="button"
+                              title="Move up"
+                              disabled={i === 0}
+                              onClick={() => reorder(i, i - 1)}
+                            >
+                              <ArrowUp />
+                            </button>
+                            <button
+                              type="button"
+                              title="Move down"
+                              disabled={i === docs.length - 1}
+                              onClick={() => reorder(i, i + 1)}
+                            >
+                              <ArrowDown />
+                            </button>
+                            <button
+                              type="button"
+                              title="Remove"
+                              onClick={() => {
+                                setDocs(docs.filter((_, j) => i !== j))
+                                expandDoc(-1)
+                              }}
+                            >
+                              <Trash2 />
+                            </button>
+                          </div>
+                          <div className="row wrap">
+                            <select
+                              aria-label="Document type"
+                              value={d.url !== undefined ? 'link' : 'pdf'}
+                              onChange={(e) => {
+                                if (
+                                  (d.file || d.assetId || d.url) &&
+                                  !confirm('Replace the current document?')
+                                )
+                                  return
+                                editDoc(
+                                  i,
+                                  e.target.value === 'link'
+                                    ? { title: d.title, url: '' }
+                                    : { title: d.title },
+                                )
+                              }}
+                            >
+                              <option value="pdf">PDF file</option>
+                              <option value="link">HTTPS link</option>
+                            </select>
+                            {d.url !== undefined ? (
+                              <input
+                                required
+                                aria-label="Document URL"
+                                type="url"
+                                value={d.url}
+                                onChange={(e) => editDoc(i, { ...d, url: e.target.value })}
+                              />
+                            ) : d.file || d.assetId ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={!d.assetId}
+                                  onClick={() => download(d)}
+                                >
+                                  {d.file?.name ?? d.filename} ·{' '}
+                                  {Math.ceil((d.file?.size ?? d.size ?? 0) / 1024)} KiB
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => editDoc(i, { title: d.title })}
+                                >
+                                  Replace
+                                </button>
+                              </>
+                            ) : (
+                              <input
+                                type="file"
+                                aria-label="Upload PDF"
+                                required
+                                accept=".pdf"
+                                onChange={(e) =>
+                                  editDoc(i, { title: d.title, file: e.target.files?.[0] })
+                                }
+                              />
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="push"
+                            disabled={
+                              !d.title.trim() ||
+                              !(d.file || d.assetId || d.url?.startsWith('https://'))
+                            }
+                            onClick={() => expandDoc(-1)}
+                          >
+                            Done
+                          </button>
+                        </div>
+                      ),
+                    )}
                     {docs.length < 5 && (
-                      <button type="button" onClick={() => setDocs([...docs, { title: '' }])}>
+                      <button
+                        type="button"
+                        className="text"
+                        onClick={() => {
+                          expandDoc(docs.length)
+                          setDocs([...docs, { title: '' }])
+                        }}
+                      >
                         <Plus />
-                        Add document
+                        Add PDF or link
                       </button>
                     )}
                     {errors[k] && <small className="warn">{errors[k]}</small>}
@@ -560,6 +702,7 @@ export function CandidateForm({
                 value: fields[k] ?? '',
                 onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
                   setFields({ ...fields, [k]: e.target.value })
+                  invalid({ ...errors, [k]: '' })
                   if (k === 'repository') {
                     report('')
                     sequence.current++
@@ -576,91 +719,109 @@ export function CandidateForm({
                     {['summary', 'tools'].includes(k) ? (
                       <textarea {...props} />
                     ) : (
-                      <input
-                        type={k === 'email' ? 'email' : 'text'}
-                        placeholder={
-                          k === 'repository'
-                            ? 'https://github.com/owner/repository'
-                            : k === 'stack'
-                              ? 'React, Express, MongoDB'
-                              : k === 'site' || k === 'demo'
-                                ? 'https://'
-                                : k === 'title'
-                                  ? 'Project name'
-                                  : k === 'name'
-                                    ? 'Your name'
-                                    : k === 'email'
-                                      ? 'you@example.com'
-                                      : ''
-                        }
-                        {...props}
-                      />
+                      <span className={k === 'repository' || k === 'site' ? 'with-icon' : ''}>
+                        {k === 'repository' ? <GitFork /> : k === 'site' ? <Globe /> : null}
+                        <input
+                          type={k === 'email' ? 'email' : 'text'}
+                          placeholder={
+                            k === 'repository'
+                              ? 'https://github.com/owner/repository'
+                              : k === 'stack'
+                                ? 'React, Express, MongoDB'
+                                : k === 'site' || k === 'demo'
+                                  ? 'https://'
+                                  : k === 'title'
+                                    ? 'Project name'
+                                    : k === 'name'
+                                      ? 'Your name'
+                                      : k === 'email'
+                                        ? 'you@example.com'
+                                        : ''
+                          }
+                          {...props}
+                        />
+                      </span>
                     )}
                   </label>
                   {errors[k] && <small className="warn">{errors[k]}</small>}
                   {k === 'repository' && (
                     <>
-                      {repoError && (
-                        <div role="alert" className="repo-error">
-                          {repoError}
+                      {(!same || refresh) && (
+                        <div className="row repo-controls" aria-live="polite">
+                          {checking ? (
+                            <>
+                              <Spinner />
+                              Checking repository…
+                            </>
+                          ) : repoError ? (
+                            <>
+                              <span role="alert" className="warn">
+                                {repoError}
+                              </span>
+                              <button className="push" type="button" onClick={verify}>
+                                <RefreshCw />
+                                Retry
+                              </button>
+                            </>
+                          ) : pin ? (
+                            <>
+                              <strong className="row good">
+                                <CheckCircle2 />
+                                {pin.repoId < 0 ? 'Verified' : 'Public'}
+                              </strong>
+                              <span className="row">
+                                <GitBranch />
+                                {pin.branch}
+                              </span>
+                              <span className="row">
+                                <GitCommitHorizontal />
+                                <code>{pin.sha.slice(0, 7)}</code>
+                              </span>
+                              <button
+                                type="button"
+                                className="text push"
+                                onClick={() => {
+                                  store(undefined)
+                                  update(false)
+                                  document
+                                    .querySelector<HTMLInputElement>('.field-repository input')
+                                    ?.select()
+                                }}
+                              >
+                                Change
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={preview || !fields.repository}
+                              className="text"
+                              onClick={verify}
+                            >
+                              <GitBranch />
+                              Check repository
+                            </button>
+                          )}
                         </div>
                       )}
-                      <div className="row wrap repo-controls">
-                        <button
-                          type="button"
-                          disabled={preview || checking || !fields.repository}
-                          onClick={verify}
-                        >
-                          {repoError ? <RefreshCw /> : <GitBranch />}
-                          {checking
-                            ? 'Checking…'
-                            : repoError
-                              ? 'Retry check'
-                              : pin
-                                ? 'Check again'
-                                : 'Check repository'}
-                        </button>
-                        {pin && (
-                          <b className="good row" role="status">
-                            <CheckCircle2 />
-                            {pin.repoId < 0 ? 'Sample' : 'Public'} · {pin.sha.slice(0, 8)}
-                          </b>
-                        )}
-                        {info.fixture && (
-                          <button
-                            type="button"
-                            className="text"
-                            onClick={() => {
-                              setFields({ ...fields, repository: info.fixture! })
-                              store(undefined)
-                              report('')
-                              sequence.current++
-                              wait(false)
-                              update(false)
-                            }}
-                          >
-                            Use sample repository
-                          </button>
-                        )}
-                      </div>
                       {same && (
                         <div className="stack compact">
-                          <h3>Which code should the reviewer see?</h3>
-                          <label className="choice row">
+                          <label className="row choice">
                             <input
                               type="radio"
                               name="commit"
                               checked={!refresh}
-                              onChange={() => update(false)}
-                            />
-                            <span>
-                              Keep submitted commit <code>{entry!.repo!.sha.slice(0, 8)}</code>
-                              <small>
-                                Use this for changes to links, documents or personal details.
-                              </small>
-                            </span>
+                              onChange={() => {
+                                update(false)
+                                report('')
+                                sequence.current++
+                                wait(false)
+                                store(undefined)
+                              }}
+                            />{' '}
+                            Keep submitted commit <code>{entry!.repo!.sha.slice(0, 7)}</code>
                           </label>
-                          <label className="choice row">
+                          <label className="row choice">
                             <input
                               type="radio"
                               name="commit"
@@ -669,27 +830,11 @@ export function CandidateForm({
                                 update(true)
                                 void verify()
                               }}
-                            />
-                            <span>
-                              Update to the latest commit
-                              <small>
-                                {refresh && pin
-                                  ? pin.sha === entry!.repo!.sha
-                                    ? 'Already up to date.'
-                                    : 'New commit ' + pin.sha.slice(0, 8)
-                                  : 'Check the default branch again and submit its current commit.'}
-                              </small>
-                            </span>
+                            />{' '}
+                            Use the latest commit on {entry!.repo!.branch}
                           </label>
                         </div>
                       )}
-                      <div className="row">
-                        <button className="zip-option" disabled type="button">
-                          <Upload />
-                          Upload ZIP
-                        </button>
-                        <small>Unavailable in this release. Use a public GitHub link.</small>
-                      </div>
                     </>
                   )}
                 </div>
@@ -708,15 +853,26 @@ export function CandidateForm({
               {errors[q.id] && <span className="warn">{errors[q.id]}</span>}
             </label>
           ))}
-          <Alert>{msg}</Alert>
+          <Alert>
+            {msg ||
+              (!preview && !linkFor('/')
+                ? 'Open the assignment on its public domain to submit.'
+                : '')}
+          </Alert>
           <div className="row wrap">
             <small className="row">
               <ShieldCheck />
-              Visible to the assignment owner
+              {entry ? 'New revision · v' + (entry.no + 1) : 'Shared with the assignment owner.'}
             </small>
             <button
               className="primary push"
-              disabled={pending || preview || checking || (!!repoError && (!same || refresh))}
+              disabled={
+                pending ||
+                preview ||
+                !linkFor('/') ||
+                checking ||
+                (!!repoError && (!same || refresh))
+              }
             >
               {pending ? 'Saving…' : entry ? 'Save changes' : 'Submit project'}
               <ArrowRight />

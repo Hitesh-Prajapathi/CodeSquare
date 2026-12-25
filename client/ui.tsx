@@ -22,13 +22,7 @@ import {
 import { DateTime } from 'luxon'
 import type { Assignment } from '../shared/contracts'
 export const base = '/api/v1'
-export let info: {
-  demo: boolean
-  groq: boolean
-  origin: string
-  format: boolean
-  fixture?: string | null
-}
+export let info: { demo: boolean; groq: boolean; origin: string; format: boolean }
 export async function init() {
   info = await api('/info')
 }

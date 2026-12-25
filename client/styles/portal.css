@@ -1,332 +1,378 @@
 .public {
-  max-width: 1192px;
-  margin: 40px auto 80px;
-  padding: 0 36px;
+  width: min(1117px, calc(100% - 56px));
+  margin: 34px auto;
 }
 .submission-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.85fr);
+  grid-template-columns: minmax(275px, 34.3%) minmax(0, 1fr);
+  gap: 32px;
   align-items: start;
-  gap: 28px;
 }
 .submission-layout.solo {
-  max-width: 780px;
-  margin: auto;
   display: block;
-}
-.sidebrief {
-  align-self: start;
+  max-width: 830px;
+  margin: auto;
 }
 .brief {
-  padding: 0;
-  overflow: hidden;
+  padding: 6px;
 }
 .brief .banner {
-  height: 161px;
+  height: 189px;
 }
-.brief .sculpt {
-  left: 50%;
-  transform: translateX(-50%);
-  width: 167px;
-  bottom: 4px;
-}
-.brief .rings {
-  top: 16px;
-  left: 27%;
-  transform: scale(1.8);
+.brief .artwork {
+  height: 170px;
 }
 .briefbody {
-  padding: 24px 26px;
-  gap: 13px;
-  overflow-wrap: anywhere;
-}
-.briefbody h1 {
-  font-size: 24px;
-  letter-spacing: -0.85px;
-}
-.briefbody small.row {
-  font-size: 13.5px;
-  font-weight: 535;
-  color: var(--mid);
-  margin-bottom: 4px;
-}
-.briefbody .prose {
-  border-top: 1px solid var(--line);
-}
-.briefbody .prose :is(h1, h2, h3) {
-  font-size: 16px;
-  letter-spacing: -0.4px;
-}
-.briefbody .row.noprint {
-  flex-wrap: wrap;
-}
-.hint {
-  margin-inline: 10px;
-}
-.saved-data {
-  padding-block: 16px;
-  border-block: 1px solid var(--thin);
-  color: var(--mid);
-}
-#submit {
-  padding: 29px 32px;
-  gap: 20px;
-}
-#submit h2 {
-  font-size: 30px;
-  letter-spacing: -1.12px;
-}
-#submit h2 + p {
-  margin-top: 6px;
-}
-#submit > .row:last-child {
-  border-top: 1px solid var(--thin);
-  padding-top: 20px;
-}
-#submit label {
-  font-size: 13.5px;
-}
-#submit input,
-#submit textarea {
+  padding: 21px 20px;
+  gap: 15px;
   font-size: 14px;
 }
-#submit input:not([type='radio']) {
-  min-height: 44px;
+.briefbody h1 {
+  font-size: 27px;
+  letter-spacing: -1.2px;
 }
-#submit .required {
-  color: var(--accent);
+.brief-due small {
+  display: block;
+  margin-top: 3px;
 }
-.optional {
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 425;
+.briefbody > .button,
+.briefbody > .ext,
+.saved-data,
+.briefbody > .prose {
+  width: 100%;
+  justify-content: start;
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 19px 0 0;
+  margin-top: 4px;
+  border-radius: 0;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+.sidebrief {
+  min-width: 0;
+}
+.sidebrief .hint {
+  margin: 6px 12px;
+  font-size: 13px;
+}
+#submit {
+  padding: 30px 32px;
+  gap: 19px;
+  min-width: 0;
+}
+#submit h2,
+.receipt h1,
+.closed h1 {
+  font-size: 33px;
+  letter-spacing: -1.65px;
+  margin-bottom: 7px;
+}
+#submit p {
+  font-size: 14px;
 }
 .field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 0;
-  margin: 0;
-  border: 0;
-  gap: 18px 16px;
+  gap: 19px 17px;
 }
-.field {
+.field-grid > .field {
   grid-column: 1/-1;
+  min-width: 0;
+  font-size: 14px;
 }
-.field-name:has(+ .field-email),
-.field-name + .field-email {
+.field-grid:has(.field-email) > .field-name,
+.field-grid:has(.field-name) > .field-email {
   grid-column: auto;
 }
-.field-documents > button {
-  border: 1px dashed var(--ring);
-  color: var(--accent);
-  background: var(--tint);
+#submit .optional,
+.choice {
+  color: var(--muted);
+  font-weight: 450;
 }
-.doc input[type='file'] {
-  flex: 1;
-  min-width: 135px;
+#submit .choice:has(:checked) {
+  color: var(--txt);
 }
-.doc button {
-  padding: 8px 10px;
+.repo-controls {
+  font-size: 13px;
+  color: var(--muted);
+  gap: 16px;
+  min-height: 34px;
+  flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
-.doc input[type='url'] {
-  min-width: 140px;
+.repo-controls .warn {
   flex: 1;
 }
-.repo-controls button,
-.field-repository button:disabled {
-  font-size: 13px;
-  padding: 6px 10px;
-  min-height: 36px;
-}
-.choice {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 15px 17px;
-  cursor: pointer;
-  align-items: flex-start;
-  gap: 11px;
-}
-.choice:has(:checked) {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px #4670f914;
-  background: color-mix(in srgb, var(--active) 50%, var(--surface));
-}
-.choice small {
-  font-weight: 435;
-  margin-top: 4px;
-}
-.choice code {
-  color: var(--accent);
-}
-.receipt {
-  max-width: 566px;
-  margin: auto;
-  padding: 32px;
-  border-radius: 22px;
-  gap: 15px;
-}
-.receipt > svg {
-  padding: 11px;
-  width: 62px;
-  height: 62px;
+.repo-controls .good {
   color: var(--positive);
-  background: var(--ok);
-  border-radius: 50%;
-  align-self: center;
 }
-.receipt h1,
-.receipt > p:first-of-type {
+.repo-controls .row {
+  gap: 6px;
+}
+.repo-controls button,
+.doc button,
+.docrow button:not(.iconbtn) {
+  min-height: 34px;
+  font-size: 13px;
+}
+.doc,
+.docrow {
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.doc {
+  padding: 14px;
+  background: var(--tint);
+}
+.doc .row {
+  gap: 6px;
+}
+.doc button,
+.docrow button:not(.iconbtn) {
+  padding: 6px 11px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.docrow small {
+  display: block;
+  margin-top: 3px;
+}
+.docrow > svg {
+  width: 35px;
+  height: 35px;
+  padding: 9px;
+  border-radius: 50%;
+  background: var(--shade);
+}
+#submit .primary {
+  min-height: 45px;
+}
+.receipt,
+.closed {
+  width: min(578px, 100%);
+  margin: 63px auto;
+  padding: 38px;
+  gap: 24px;
+  overflow-wrap: anywhere;
+}
+.rechead {
   text-align: center;
 }
-.receipt > p {
-  line-height: 1.65;
+.receipt p,
+.closed p {
+  font-size: 14.5px;
 }
-.receipt .notice {
-  gap: 9px;
-  margin: 7px 0;
-  padding: 18px;
+.rechead > svg,
+.closed > svg {
+  margin: 0 auto 19px;
+  width: 60px;
+  height: 60px;
+  padding: 13px;
+  background: var(--ok);
+  color: var(--positive);
+  border-radius: 50%;
 }
-.receipt h2 {
-  font-size: 19px;
+.recdata {
+  background: var(--tint);
+  border-radius: 14px;
+  padding: 22px;
+  gap: 14px;
+  font-size: 14px;
 }
-.receipt input {
-  font:
-    13px DM,
-    monospace;
-}
-.receipt > .row.wrap {
+.recdata > div {
+  display: flex;
   justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
 }
-@media (max-width: 1000px) {
+.recdata > div > :last-child {
+  color: var(--txt);
+  text-align: right;
+  font-weight: 570;
+  min-width: 0;
+}
+.recdata .row {
+  gap: 6px;
+}
+.private h2 {
+  font-size: 18px;
+  letter-spacing: -0.5px;
+}
+.private-link {
+  padding: 6px 7px 6px 13px;
+  margin-top: 8px;
+}
+.private-link input {
+  font-size: 12px;
+}
+.private-link button {
+  min-height: 36px;
+}
+.closed {
+  margin-top: clamp(30px, 14vh, 146px);
+  padding: 43px 62px;
+  gap: 12px;
+}
+.closed > svg {
+  background: var(--shade);
+  color: var(--muted);
+}
+.closed p + p {
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+  padding: 20px 0 8px;
+}
+@media (max-width: 960px) {
   .submission-layout {
-    grid-template-columns: minmax(270px, 1fr) minmax(0, 1.65fr);
-    gap: 20px;
+    gap: 18px;
   }
   .public {
-    padding-inline: 22px;
-  }
-  .briefbody {
-    padding: 20px;
-  }
-  .field-grid {
-    column-gap: 10px;
+    width: calc(100% - 36px);
   }
   #submit {
-    padding: 21px;
+    padding: 23px;
+  }
+  .field-grid {
+    gap: 16px;
+  }
+  .briefbody {
+    padding: 15px;
+  }
+  .briefbody h1 {
+    font-size: 23px;
+  }
+  .brief .banner {
+    height: 146px;
+  }
+  .brief .artwork {
+    height: 136px;
   }
 }
 @media (max-width: 790px) {
   .submission-layout {
     display: flex;
     flex-direction: column;
+    max-width: 610px;
+    margin: auto;
   }
   .submission-layout > * {
     width: 100%;
   }
   .public {
-    max-width: 670px;
-    margin: 18px auto 48px;
-    padding: 0 16px;
+    margin: 20px auto;
   }
   .brief .banner {
-    height: 80px;
+    height: 122px;
   }
-  .brief .sculpt {
-    width: 88px;
-    bottom: 0;
-    left: 13%;
-  }
-  .sidebrief {
-    gap: 10px;
-  }
-  .briefbody h1 {
-    font-size: 21px;
+  .brief .artwork {
+    height: 116px;
   }
   .briefbody {
-    gap: 8px;
+    gap: 10px;
   }
-  #submit h2 {
-    font-size: 24px;
+  .sidebrief {
+    gap: 6px;
   }
-  .public .panel:not(.brief) {
-    padding: 19px;
+  #submit h2,
+  .receipt h1,
+  .closed h1 {
+    font-size: 28px;
+    letter-spacing: -1.4px;
   }
-  .receipt h1 {
-    font-size: 23px;
+  .receipt,
+  .closed {
+    padding: 24px 19px;
+    margin: 25px auto;
   }
-  .receipt > .row.wrap > * {
+  .preview-dialog .submission-layout {
     width: 100%;
-    justify-content: center;
-    min-height: 42px;
   }
+}
+@media (max-width: 520px) {
   .field-grid {
     display: flex;
     flex-direction: column;
   }
-  .doc .row {
-    flex-wrap: wrap;
-  }
-  .doc input {
-    width: 100%;
-  }
-  .repo-controls {
-    flex-wrap: wrap;
+  #submit {
+    padding: 21px 16px;
+    gap: 16px;
   }
   #submit .primary {
     width: 100%;
   }
-  #submit input,
-  #submit textarea {
-    font-size: 16px;
+  .receipt {
+    padding: 16px 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    text-align: center;
+    gap: 20px;
+  }
+  .receipt h2 {
+    justify-content: center;
+  }
+  .private-link {
+    padding: 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+  }
+  .private-link > svg,
+  .private-link input {
+    display: none;
+  }
+  .private-link button,
+  .receipt-actions > * {
+    width: 100%;
+    min-height: 43px;
+  }
+  .recdata {
+    padding: 17px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .receipt-actions {
+    margin-top: -9px;
+  }
+  .doc {
+    padding: 10px;
+  }
+  .docrow {
+    gap: 7px;
+  }
+  .docrow > svg {
+    display: none;
+  }
+  .doc .row:first-child {
+    flex-wrap: wrap;
+  }
+  .doc .row:first-child input {
+    flex: 1 0 100%;
+  }
+  .repo-controls {
+    gap: 8px;
+  }
+  .choice {
+    flex-wrap: wrap;
   }
 }
 @media print {
   header,
   .noprint,
-  button,
   .hint,
-  .brief .banner {
+  .sidebrief .banner {
     display: none !important;
-  }
-  :root {
-    background: white !important;
-    --surface: #fff !important;
-    --txt: #111 !important;
-    --mid: #333 !important;
-    --muted: #555 !important;
-  }
-  .panel {
-    border: 0;
-    box-shadow: none;
-  }
-  .public {
-    margin: 0;
   }
   .submission-layout {
     display: block;
   }
   .brief {
-    overflow: visible;
-  }
-}
-
-.zip-option {
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-@media (max-width: 530px) {
-  .doc select,
-  .doc input[type='url'] {
-    flex: 1 1 100%;
-    min-width: 0;
-    width: 100%;
-  }
-  .doc .row {
-    flex-wrap: wrap;
-  }
-  .zip-option {
-    padding-inline: 10px;
-    font-size: 13px;
+    border: 0;
+    box-shadow: none;
   }
 }
