@@ -1,12 +1,16 @@
+import { Compare } from './revisions'
+import { Ring } from './visual'
 import { useState, useEffect, useMemo } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
+  Globe,
+  FolderGit2,
+  RotateCcw,
   ArrowRight,
   LockKeyhole,
   GitCommitHorizontal,
   MessageSquare,
-  GitBranch,
   Plus,
   X,
   Save,
@@ -20,6 +24,7 @@ import {
   api,
   base,
   Busy,
+  useUnsavedDraft,
   useQuery,
   Badge,
   CopyLink,
@@ -29,13 +34,17 @@ import {
   External,
 } from './ui'
 import './styles/reader.css'
-import { Branch, Source, EvidenceView, HistoryView, type Selection } from './source'
+import { BranchPicker, HistoryView } from './gitGraph'
+import { Composer } from './composer'
+import { Branch, Source, EvidenceView, type Selection } from './source'
 import {
   titles,
   type Revision,
   type Assignment,
   type TreeFile,
   type Review,
+  type Row,
+  type BranchRef,
 } from '../shared/contracts'
 type History = {
   current: number
@@ -80,10 +89,23 @@ function Workspace({
 }) {
   const go = useNavigate(),
     loc = useLocation()
+  const [ref, branch] = useState<BranchRef>()
+  const viewRoot = ref ? root + '/explore/' + ref.page + '/' + ref.sha : root
   const a = data.assignment,
-    p = item.repo,
+    p = item.repo && ref ? { ...item.repo, branch: ref.name, sha: ref.sha } : item.repo,
     current = data.current === item.no
-  const [tab, show] = useState('Submission'),
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('review-path', {
+        detail: {
+          task: a.title,
+          id: a.id,
+          title: item.fields.title || item.fields.name || 'Review',
+        },
+      }),
+    )
+  }, [a, item])
+  const [tab, show] = useState('Details'),
     [mobile, mob] = useState(p ? 'Code' : 'Review'),
     [left, toggleLeft] = useState(true),
     [right, toggleRight] = useState(true)
@@ -98,56 +120,69 @@ function Workspace({
     [status, report] = useState('')
   const [note, write] = useState(''),
     [kind, classify] = useState<'Strength' | 'Concern' | 'General'>('General')
-  const [widths, resize] = useState({ left: 18, right: 28 })
+  const [widths, resize] = useState({ left: 18, right: 26.67 })
   const [extra, extend] = useState<TreeFile[]>([])
-  const tree = useQuery<{ files: TreeFile[]; truncated: boolean }>(p ? root + '/tree' : '')
+  const tree = useQuery<{ files: TreeFile[]; truncated: boolean }>(p ? viewRoot + '/tree' : '')
   const files = useMemo(
     () => [...(tree.data?.files ?? []), ...extra].sort((a, b) => a.path.localeCompare(b.path)),
     [tree.data, extra],
   )
   const skipped = files.filter((f) => f.reason)
   const [dirty, mark] = useState(false)
-  const [composing, compose] = useState(false)
+  const [composer, compose] = useState<{ x: number; y: number; range?: Selection }>()
+  function choose(dest?: BranchRef) {
+    if (dest?.sha === ref?.sha && dest?.name === ref?.name) return
+    branch(dest)
+    open('')
+    setTabs([])
+    extend([])
+    find('')
+    select(undefined)
+    exclude(false)
+    filesCache.clear()
+    if (dest && ['Score', 'Details'].includes(tab)) show('Commits')
+    if (!dest) show('Details')
+  }
   const [filesCache] = useState(() => new Map<string, { text?: string; reason?: string }>())
-  useEffect(() => {
-    function warn(e: BeforeUnloadEvent) {
-      if (dirty) {
-        e.preventDefault()
-        e.returnValue = true
-      }
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  useUnsavedDraft(dirty || !!note.trim())
   function pick(f: string, sel?: Selection) {
     open(f)
     select(sel)
     mob('Code')
     if (f) setTabs((t) => (t.includes(f) ? t : [...t, f]))
   }
-  function inspector(name: string) {
-    if (name === 'Notes') compose(true)
-    show(name)
-    mob('Review')
+  function jump(i: number) {
+    const n = grade.notes[i]
+    if (n.path && n.start && n.end) {
+      if (ref) choose()
+      find('')
+      exclude(false)
+      pick(n.path, { ...n } as Selection)
+    }
+    show('Notes')
     toggleRight(true)
+    requestAnimationFrame(() =>
+      document.getElementById('note-' + i)?.scrollIntoView({ block: 'nearest' }),
+    )
   }
   useEffect(() => {
     const first = tree.data?.files.find((f) => /^readme(\.md)?$/i.test(f.path))
     if (first && !path) pick(first.path)
   }, [tree.data])
-  const editable = current && grade.state !== 'Reviewed'
+  const canNote = current && grade.state !== 'Reviewed'
+  const editable = !ref && canNote
   function change(changes: Partial<Review>) {
     edit({ ...grade, ...changes })
     mark(true)
     report('')
     fail('')
   }
-  async function save(action = '') {
+  async function save(action = '', snapshot = grade) {
     setBusy(true)
     fail('')
     report('')
     try {
-      const { notes, scores, version, feedback } = grade
+      const { notes, scores, version, feedback } = snapshot
       const g = await api(root + '/review' + action, action ? 'POST' : 'PUT', {
         notes,
         scores,
@@ -155,6 +190,7 @@ function Workspace({
         feedback,
       })
       edit(g)
+      window.dispatchEvent(new Event('reviews-changed'))
       mark(false)
       report(
         action === '/complete'
@@ -175,6 +211,37 @@ function Workspace({
   const gitPath = (f: string) =>
     repo && p ? repo + '/blob/' + p.sha + '/' + f.split('/').map(encodeURIComponent).join('/') : ''
   const back = from || '/assignments/' + a.id + '/submissions'
+  const [navigating, move] = useState(false)
+  const previous = data.history.find((r) => r.no === item.no - 1)
+  const canLeave = () => !(dirty || note.trim()) || confirm('Discard unsaved review changes?')
+  function version(n: number) {
+    if (canLeave()) go('/review/' + item.submissionId + '/r/' + n, { state: loc.state })
+  }
+  async function advance() {
+    if (!canLeave()) return
+    move(true)
+    try {
+      const { next } = await api<{ next: Pick<Row, 'id' | 'currentNo'> | null }>(
+        '/review-queue/next/' + item.submissionId,
+      )
+      if (next)
+        go('/review/' + next.id + '/r/' + next.currentNo, { state: { from: '/review-queue' } })
+      else go('/review-queue')
+    } catch (e: any) {
+      fail(e.message)
+    } finally {
+      move(false)
+    }
+  }
+  const badScore = a.rubric.some((c) => {
+    const n = grade.scores[c.id]
+    return n != null && (!Number.isInteger(n) || n < 0 || n > c.max)
+  })
+  useEffect(() => {
+    if (!status) return
+    const timer = setTimeout(() => report(''), 2400)
+    return () => clearTimeout(timer)
+  }, [status])
   return (
     <main className="reviewpage">
       <div className="reviewtop row">
@@ -184,7 +251,7 @@ function Workspace({
           state={{ home: loc.state?.home }}
           aria-label="Back to submissions"
           onClick={(e) => {
-            if (dirty && !confirm('Discard unsaved review changes?')) e.preventDefault()
+            if (!canLeave()) e.preventDefault()
           }}
         >
           <ArrowLeft />
@@ -200,20 +267,15 @@ function Workspace({
         <div className="review-person">
           <h2>{item.fields.name || item.submissionId.slice(0, 8)}</h2>
           <small>
-            {item.fields.title || 'Untitled project'} · {a.title}
+            {item.fields.title || 'Untitled project'} · {item.fields.email || a.title}
           </small>
         </div>
-        <Badge text={grade.state} />
+        <Badge text={dirty && grade.state === 'Unreviewed' ? 'In review' : grade.state} />
         <div className="row push wrap">
           <select
             aria-label="Revision"
             value={item.no}
-            onChange={(e) => {
-              if (!dirty || confirm('Discard unsaved review changes?')) {
-                mark(false)
-                go('/review/' + item.submissionId + '/r/' + e.target.value, { state: loc.state })
-              }
-            }}
+            onChange={(e) => version(Number(e.target.value))}
           >
             {data.history.map((h) => (
               <option key={h.no} value={h.no}>
@@ -231,20 +293,30 @@ function Workspace({
               <CopyLink url={p.sha} text="Copy SHA" small />
             </>
           )}
-          {editable && (
-            <button className="primary" disabled={busy} onClick={() => save()}>
+          {(editable || (ref && dirty && canNote)) && (
+            <button disabled={busy || badScore} onClick={() => save()}>
               <Save />
               Save draft
             </button>
           )}
+          {current && !ref && !editable && (
+            <button disabled={busy} onClick={() => save('/reopen')}>
+              <RotateCcw />
+              Reopen
+            </button>
+          )}
+          <button className="primary advance" disabled={busy || navigating} onClick={advance}>
+            Next review <ArrowRight />
+          </button>
         </div>
       </div>
-      {!current && <div className="notice">Historical submission · Read only</div>}
-      {p?.repoId === -1 && (
-        <div className="fixture">
-          Sample repository · The code and history in this demo are fictional.
+      {ref && (
+        <div className="branch-strip">
+          Exploring {ref.name} · Read only
+          <button onClick={() => choose()}>Return to submitted code</button>
         </div>
       )}
+      {!current && <div className="notice">Historical submission · Read only</div>}
       <Alert>{error}</Alert>
       {status && (
         <div className="success" role="status">
@@ -308,7 +380,7 @@ function Workspace({
         )}
         <aside className={'explorer ' + (mobile === 'Files' ? 'shown' : '')}>
           <div className="row subheading">
-            Explorer
+            Files
             <button
               className="iconbtn push"
               title="Collapse files"
@@ -320,11 +392,7 @@ function Workspace({
           {p ? (
             <>
               <SearchBox value={search} onChange={find} hint="Find a file" />
-              <div className="row branch">
-                <GitBranch />
-                {p.branch}
-                <span className="pin push">{p.sha.slice(0, 8)}</span>
-              </div>
+              <BranchPicker root={root} pin={item.repo!} selected={ref} choose={choose} />
               {!tree.data ? (
                 <Busy {...tree} />
               ) : (
@@ -374,7 +442,7 @@ function Workspace({
                           if (files.some((f) => f.path.startsWith(dir + '/'))) return
                           try {
                             const { files } = await api(
-                              root + '/tree?path=' + encodeURIComponent(dir),
+                              viewRoot + '/tree?path=' + encodeURIComponent(dir),
                             )
                             extend((prev) => [...prev, ...files])
                           } catch (e: any) {
@@ -395,7 +463,14 @@ function Workspace({
                         skipped.slice(0, 2).map((f) => (
                           <small className="row" key={f.path}>
                             <span title={f.path}>{f.path.split('/').pop()}</span>
-                            <span className="push">{f.reason}</span>
+                            <span className="push">
+                              {f.size > 524288 ? Math.ceil(f.size / 1024) + ' KB' : f.reason}
+                            </span>
+                            {repo && (
+                              <External href={gitPath(f.path)}>
+                                <span className="sr-only">View {f.path}</span>
+                              </External>
+                            )}
                           </small>
                         ))}
                       {repo && <External href={repo + '/tree/' + p.sha}>View on GitHub</External>}
@@ -437,14 +512,16 @@ function Workspace({
           {path ? (
             <Source
               cache={filesCache}
-              key={path}
+              key={viewRoot + path}
               path={path}
-              root={root}
+              root={viewRoot}
               link={gitPath(path)}
               sel={selection}
               set={select}
-              annotate={() => inspector('Notes')}
-              editable={editable}
+              notes={ref ? [] : grade.notes}
+              onJump={jump}
+              annotate={(range, x, y) => compose({ range, x, y })}
+              editable={editable && !busy && grade.notes.length < 100}
             />
           ) : (
             <div className="empty">
@@ -463,13 +540,17 @@ function Workspace({
               <LockKeyhole />
               Read only <GitCommitHorizontal />
               {p.sha.slice(0, 8)}
-              <span className="push">{path.split('/').pop()}</span>
+              <span className="push">
+                {selection
+                  ? 'Lines ' + selection.start + '–' + selection.end
+                  : path.split('/').pop()}
+              </span>
             </div>
           )}
         </section>
         <aside className={'inspector ' + (mobile === 'Review' ? 'shown' : '')}>
           <div className="row subheading">
-            Review panel
+            Review
             <button
               className="push iconbtn"
               title="Collapse panel"
@@ -479,7 +560,10 @@ function Workspace({
             </button>
           </div>
           <div className="insTabs">
-            {['Submission', ...(p ? ['Evidence', 'Commits'] : []), 'Notes', 'Score'].map((t) => (
+            {(ref
+              ? ['Evidence', 'Commits', 'Notes']
+              : ['Details', ...(p ? ['Evidence', 'Commits'] : []), 'Notes', 'Score']
+            ).map((t) => (
               <button
                 className={tab === t ? 'active' : ''}
                 key={t}
@@ -487,42 +571,80 @@ function Workspace({
                 onClick={() => show(t)}
               >
                 {t}
+                {t === 'Notes' && !!grade.notes.length ? ' (' + grade.notes.length + ')' : ''}
               </button>
             ))}
           </div>
           <div key={tab} className={'inspect stack ' + tab.toLowerCase()}>
-            {tab === 'Submission' && (
+            {tab === 'Details' && (
               <>
-                <div>
-                  <small>Saved {display(item.acceptedAt)}</small>
-                  <h3>{item.fields.title}</h3>
+                <div className="project-heading">
+                  <div className="caption">Submitted project</div>
+                  <h2>{item.fields.title || 'Submission'}</h2>
+                  <div className="row wrap">
+                    <External href={item.fields.site}>
+                      <Globe />
+                      Live site
+                    </External>
+                    <External href={repo && p ? repo + '/tree/' + p.sha : undefined}>
+                      <FolderGit2 />
+                      Repository
+                    </External>
+                    <External href={item.fields.demo}>Demo video</External>
+                  </div>
                 </div>
-                {Object.entries(item.fields).map(([k, v]) => (
-                  <div key={k}>
-                    <small>{titles[k as keyof typeof titles]}</small>
-                    {['repository', 'demo', 'site', 'profile'].includes(k) &&
-                    !(k === 'repository' && !repo) ? (
-                      <External href={k === 'repository' ? repo + '/tree/' + p?.sha : v}>
-                        {new URL(v).hostname}
-                      </External>
-                    ) : (
-                      <p>{v}</p>
+                <div className="stack facts">
+                  <div>
+                    Submitted <strong>{display(item.acceptedAt, a.zone)}</strong>
+                  </div>
+                  {p && (
+                    <>
+                      <div>
+                        Branch <code>{p.branch}</code>
+                      </div>
+                      <div>
+                        Commit <code>{p.sha.slice(0, 7)}</code>
+                      </div>
+                    </>
+                  )}
+                </div>
+                {item.documents.length > 0 && (
+                  <div className="stack compact">
+                    <b>Supporting document{item.documents.length === 1 ? '' : 's'}</b>
+                    {item.documents.map((d, i) =>
+                      d.url ? (
+                        <External key={i} href={d.url}>
+                          {d.title}
+                        </External>
+                      ) : (
+                        <a
+                          key={i}
+                          href={base + root + '/assets/' + d.assetId}
+                          className="doc-download row"
+                          title={d.filename}
+                        >
+                          <File />
+                          {d.title}
+                          <Download className="push" />
+                        </a>
+                      ),
                     )}
                   </div>
-                ))}
-                {item.documents.map((d, i) => (
-                  <div key={i}>
-                    <b>{d.title}</b>
-                    {d.url ? (
-                      <External href={d.url}>{new URL(d.url).hostname}</External>
-                    ) : (
-                      <a href={base + root + '/assets/' + d.assetId} className="ext">
-                        <Download />
-                        {d.filename} · {Math.ceil(d.size! / 1024)} KiB
-                      </a>
-                    )}
-                  </div>
-                ))}
+                )}
+                {previous && (
+                  <Compare previousId={previous._id} assignment={a} item={item} open={version} />
+                )}
+                {Object.entries(item.fields)
+                  .filter(
+                    ([key]) =>
+                      !['title', 'name', 'email', 'repository', 'site', 'demo'].includes(key),
+                  )
+                  .map(([key, v]) => (
+                    <div key={key}>
+                      <small>{titles[key as keyof typeof titles]}</small>
+                      {key === 'profile' ? <External href={v}>{v}</External> : <p>{v}</p>}
+                    </div>
+                  ))}
                 {a.questions.map((q) => (
                   <div key={q.id}>
                     <b>{q.label}</b>
@@ -531,80 +653,72 @@ function Workspace({
                 ))}
               </>
             )}
-            {tab === 'Evidence' && <EvidenceView root={root} pick={pick} />}
-            {tab === 'Commits' && <HistoryView root={root} repo={repo} />}
+            {tab === 'Evidence' && <EvidenceView key={viewRoot} root={viewRoot} pick={pick} />}
+            {tab === 'Commits' && (
+              <HistoryView
+                key={viewRoot}
+                root={viewRoot}
+                base={root}
+                repo={repo}
+                pin={item.repo!}
+                selected={ref}
+              />
+            )}
             {tab === 'Notes' && (
               <>
                 <div className="row">
                   <h2>
-                    Notes <span className="count">{grade.notes.length}</span>
+                    Line notes <span className="count">{grade.notes.length}</span>
                   </h2>
-                  {editable && (
-                    <button className="push" onClick={() => compose(!composing)}>
-                      <Plus />
-                      {composing ? 'Hide editor' : 'New note'}
+                  {canNote && (
+                    <button
+                      className="push"
+                      disabled={busy || grade.notes.length >= 100}
+                      onClick={() => compose({ x: innerWidth - 380, y: 240 })}
+                    >
+                      <Plus /> New note
                     </button>
                   )}
                 </div>
-                {!grade.notes.length && !composing && (
-                  <p>Select source lines to attach a note, or add a general observation.</p>
+                {ref && (
+                  <small>
+                    General notes on {ref.name}. Line comments are available on the submitted
+                    version.
+                  </small>
                 )}
-                {editable && composing && (
-                  <>
-                    <select
-                      aria-label="Note type"
-                      value={kind}
-                      onChange={(e) => classify(e.target.value as typeof kind)}
-                    >
-                      {['General', 'Concern', 'Strength'].map((k) => (
-                        <option key={k}>{k}</option>
-                      ))}
-                    </select>
-                    {selection && (
-                      <button onClick={() => select(undefined)}>
-                        {selection.path} · {selection.start}–{selection.end} <X />
-                      </button>
-                    )}
-                    <textarea
-                      rows={4}
-                      aria-label="Review note"
-                      maxLength={1000}
-                      value={note}
-                      placeholder="Write a private observation…"
-                      onChange={(e) => write(e.target.value)}
-                    />
-                    <button
-                      disabled={!note.trim()}
-                      onClick={() => {
-                        change({
-                          notes: [...grade.notes, { kind, text: note.trim(), ...selection }],
-                        })
-                        compose(false)
-                        write('')
-                        select(undefined)
-                      }}
-                    >
-                      <Plus />
-                      Add note to draft
-                    </button>
-                  </>
+                {!ref && !grade.notes.length && (
+                  <p>Select text or line numbers in a file to comment, or add a general note.</p>
                 )}
                 {grade.notes.map((n, i) => (
-                  <div className="note" key={i}>
+                  <div
+                    className="note"
+                    key={i}
+                    id={'note-' + i}
+                    onClick={(e) => {
+                      if (!(e.target as Element).closest('button')) jump(i)
+                    }}
+                  >
                     <span className={'tag ' + n.kind.toLowerCase()}>
                       <MessageSquare />
-                      {n.kind}
+                      {i + 1} · {n.kind}
                     </span>
                     {n.path && (
-                      <button className="text" onClick={() => pick(n.path!, n as Selection)}>
+                      <button className="text" onClick={() => jump(i)}>
                         {n.path} · {n.start}–{n.end}
                       </button>
                     )}
+                    {n.branch && <small>About {n.branch}</small>}
+                    {n.quote && <blockquote>{n.quote}</blockquote>}
                     <p>{n.text}</p>
-                    {editable && (
+                    {canNote && (
                       <button
                         className="text"
-                        onClick={() => change({ notes: grade.notes.filter((_, j) => i !== j) })}
+                        disabled={busy}
+                        onClick={() => {
+                          const updated = { ...grade, notes: grade.notes.filter((_, j) => i !== j) }
+                          change(updated)
+                          if (!badScore) void save('', updated)
+                        }}
                       >
                         Remove
                       </button>
@@ -613,20 +727,33 @@ function Workspace({
                 ))}
               </>
             )}
+            {tab === 'Notes' && (
+              <small className="row">
+                <LockKeyhole />
+                Notes are private to the reviewer.
+              </small>
+            )}
             {tab === 'Score' && (
               <>
-                <div className="score-summary">
-                  <div className="row wrap">
-                    <b>Manual score</b>
-                    <h2 className="push">
-                      {total} / {assessed} assessed
+                <div className="score-summary row">
+                  <Ring size={47} value={total} max={100} />
+                  <div>
+                    <div className="caption">Total score</div>
+                    <h2>
+                      {total} <small>/ 100</small>
                     </h2>
                   </div>
-                  <div className="track">
-                    <span style={{ width: Math.min(100, Math.max(0, total)) + '%' }} />
-                  </div>
-                  {assessed !== 100 && <small>{100 - assessed} points pending</small>}
+                  {grade.state === 'Reviewed' ? (
+                    <Badge text="Reviewed" />
+                  ) : (
+                    <small className="push">
+                      {Object.keys(grade.scores).length} of {a.rubric.length} scored
+                    </small>
+                  )}
                 </div>
+                {badScore && (
+                  <small className="warn">Use whole points within each criterion’s maximum.</small>
+                )}
                 {a.rubric.map((c) => (
                   <label className="row score" key={c.id}>
                     {c.label}
@@ -635,7 +762,7 @@ function Workspace({
                       className="push"
                       min="0"
                       max={c.max}
-                      disabled={!editable}
+                      disabled={!editable || busy}
                       value={grade.scores[c.id] ?? ''}
                       onChange={(e) => {
                         const scores = { ...grade.scores }
@@ -648,35 +775,52 @@ function Workspace({
                   </label>
                 ))}
                 <label>
-                  Feedback
+                  Reviewer feedback
                   <textarea
                     rows={4}
                     maxLength={5000}
-                    disabled={!editable}
+                    disabled={!editable || busy}
                     value={grade.feedback}
                     onChange={(e) => change({ feedback: e.target.value })}
                   />
                 </label>
-                {current &&
-                  (editable ? (
-                    <button
-                      className="primary finish"
-                      disabled={busy || assessed !== 100}
-                      onClick={() => {
-                        if (confirm('Complete review with ' + total + '/100?')) save('/complete')
-                      }}
-                    >
-                      <Check />
-                      Mark reviewed
-                    </button>
-                  ) : (
-                    <button onClick={() => save('/reopen')}>Reopen review</button>
-                  ))}
               </>
             )}
             {dirty && <small>Unsaved changes · Save draft to keep them.</small>}
           </div>
-          {tab === 'Notes' && (
+          {tab === 'Details' && (
+            <div className="inspector-foot">
+              <button className="primary" onClick={() => show(editable ? 'Notes' : 'Score')}>
+                {editable
+                  ? grade.state === 'In review'
+                    ? 'Continue review'
+                    : 'Start review'
+                  : 'View score'}{' '}
+                <ArrowRight />
+              </button>
+            </div>
+          )}
+          {tab === 'Score' && current && !ref && (
+            <div className="inspector-foot">
+              {editable ? (
+                <button
+                  className="primary finish"
+                  disabled={busy || assessed !== 100 || badScore}
+                  onClick={() => {
+                    if (confirm('Complete review with ' + total + '/100?')) save('/complete')
+                  }}
+                >
+                  Mark reviewed
+                  <Check />
+                </button>
+              ) : (
+                <button className="primary" onClick={advance}>
+                  Next review <ArrowRight />
+                </button>
+              )}
+            </div>
+          )}
+          {tab === 'Notes' && !ref && (
             <div className="inspector-foot">
               <button className="primary" onClick={() => show('Score')}>
                 Continue to score <ArrowRight />
@@ -685,6 +829,39 @@ function Workspace({
           )}
         </aside>
       </div>
+      {composer && (
+        <Composer
+          {...composer}
+          note={note}
+          write={write}
+          kind={kind}
+          classify={classify}
+          close={() => {
+            compose(undefined)
+            write('')
+          }}
+          post={() => {
+            const updated = {
+              ...grade,
+              notes: [
+                ...grade.notes,
+                {
+                  kind,
+                  text: note.trim(),
+                  ...(ref ? { branch: ref.name } : {}),
+                  ...composer.range,
+                },
+              ],
+            }
+            change(updated)
+            compose(undefined)
+            write('')
+            show('Notes')
+            toggleRight(true)
+            if (!badScore) void save('', updated)
+          }}
+        />
+      )}
     </main>
   )
 }

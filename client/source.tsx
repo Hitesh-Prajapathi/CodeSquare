@@ -1,16 +1,15 @@
 import { useEffect, useState, useMemo } from 'react'
-import {
-  ChevronDown,
-  ChevronRight,
-  Folder,
-  FolderOpen,
-  FileCode2,
-  FileText,
-  GitCommitHorizontal,
-} from 'lucide-react'
-import { Busy, CopyLink, External, SearchBox, display, useQuery } from './ui'
-import type { TreeFile, Commit, Evidence } from '../shared/contracts'
-export type Selection = { path: string; start: number; end: number }
+import { ChevronDown, ChevronRight, Folder, FolderOpen, FileCode2, FileText } from 'lucide-react'
+import { Busy, CopyLink, External, SearchBox, useQuery } from './ui'
+import type { TreeFile, Review, Evidence } from '../shared/contracts'
+export type Selection = {
+  path: string
+  start: number
+  end: number
+  startColumn?: number
+  endColumn?: number
+  quote?: string
+}
 import { Prose } from './markdown'
 import Prism from 'prismjs'
 import 'prismjs/components/prism-typescript'
@@ -72,6 +71,8 @@ export function Branch(props: BranchProps) {
                       <Folder />
                     </>
                   )
+                ) : /\.(tsx?|jsx?)$/.test(name) ? (
+                  <b className="file-kind">{name.split('.').pop()?.toUpperCase()}</b>
                 ) : name.endsWith('.md') ? (
                   <FileText />
                 ) : (
@@ -99,6 +100,8 @@ export function Source({
   sel,
   set,
   annotate,
+  notes,
+  onJump,
   editable,
 }: {
   cache: Map<string, { text?: string; reason?: string }>
@@ -107,7 +110,9 @@ export function Source({
   link: string
   sel?: Selection
   set: (s: Selection) => void
-  annotate: () => void
+  annotate: (s: Selection, x: number, y: number) => void
+  notes: Review['notes']
+  onJump: (index: number) => void
   editable: boolean
 }) {
   // Cache only in this immutable revision's workspace. Drop it on navigation or logout.
@@ -152,6 +157,67 @@ export function Source({
           : null,
       )
   }, [text])
+  // Map a DOM range through Prism's nested tokens to file-relative columns.
+  function capture() {
+    const selection = window.getSelection()
+    if (!editable || !selection?.rangeCount || selection.isCollapsed) return
+    const r = selection.getRangeAt(0)
+    const point = (node: Node, offset: number) => {
+      const el = (
+        node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement
+      )?.closest('[data-code-line]')
+      if (!el) return
+      const prefix = document.createRange()
+      prefix.selectNodeContents(el)
+      prefix.setEnd(node, offset)
+      return { line: Number(el.getAttribute('data-code-line')), col: prefix.toString().length }
+    }
+    const a = point(r.startContainer, r.startOffset),
+      b = point(r.endContainer, r.endOffset)
+    if (!a || !b) return
+    const range = {
+      path,
+      start: a.line,
+      end: b.line,
+      startColumn: a.col,
+      endColumn: b.col,
+      quote: r.toString().trim().slice(0, 200),
+    }
+    if (!range.quote) return
+    const pos = r.getBoundingClientRect()
+    selection.removeAllRanges()
+    set(range)
+    annotate(range, pos.left, pos.bottom)
+  }
+  useEffect(() => {
+    if (!sel || sel.startColumn == null || sel.endColumn == null || !raw || !('highlights' in CSS))
+      return
+    const r = new Range()
+    function place(line: number, offset: number, start: boolean) {
+      const el = document.querySelector('[data-code-line="' + line + '"]')
+      if (!el) return false
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const len = node.textContent?.length ?? 0
+        if (offset <= len) {
+          if (start) r.setStart(node, offset)
+          else r.setEnd(node, offset)
+          return true
+        }
+        offset -= len
+      }
+      return false
+    }
+    if (place(sel.start, sel.startColumn, true) && place(sel.end, sel.endColumn, false))
+      CSS.highlights.set('commented', new Highlight(r))
+    return () => {
+      CSS.highlights.delete('commented')
+    }
+  }, [sel, query.data, raw])
+  const markers = new Map<number, number[]>()
+  notes.forEach((n, i) => {
+    if (n.path === path && n.start) markers.set(n.start, [...(markers.get(n.start) ?? []), i])
+  })
   const rows = text.split('\n')
   return (
     <>
@@ -162,7 +228,7 @@ export function Source({
             {raw ? 'Preview' : 'Source'}
           </button>
         )}
-        <External href={link}>Open on GitHub</External>
+        <External href={link}>GitHub</External>
       </div>
       {!query.data ? (
         <Busy {...query} />
@@ -181,12 +247,24 @@ export function Source({
             <SearchBox hint="Find in file" value={search} onChange={find} />
             <CopyLink url={text} text="Copy code" small />
             {editable && sel && (
-              <button onClick={annotate}>
+              <button
+                onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect()
+                  annotate(sel, box.left, box.bottom)
+                }}
+              >
                 Note · {sel.start}–{sel.end}
               </button>
             )}
           </div>
-          <div className="code">
+          <div
+            className="code"
+            onMouseUp={capture}
+            onKeyUp={(e) => {
+              if (e.key === 'Shift') capture()
+            }}
+            onTouchEnd={() => setTimeout(capture, 50)}
+          >
             {lines.map((html, i) => (
               <div
                 key={i}
@@ -199,6 +277,18 @@ export function Source({
                       : ''
                 }
               >
+                <span className="gutter-badges">
+                  {markers.get(i + 1)?.map((index) => (
+                    <button
+                      key={index}
+                      aria-label={'Open comment ' + (index + 1)}
+                      title={notes[index].text}
+                      onClick={() => onJump(index)}
+                    >
+                      {index + 1}
+                    </button>
+                  ))}
+                </span>
                 <button
                   title="Select line · Shift to extend"
                   onClick={(e) => {
@@ -209,9 +299,9 @@ export function Source({
                   {i + 1}
                 </button>
                 {html !== null ? (
-                  <span dangerouslySetInnerHTML={{ __html: html }} />
+                  <span data-code-line={i + 1} dangerouslySetInnerHTML={{ __html: html }} />
                 ) : (
-                  <span>{rows[i]}</span>
+                  <span data-code-line={i + 1}>{rows[i]}</span>
                 )}
               </div>
             ))}
@@ -237,35 +327,6 @@ export function EvidenceView({ root, pick }: { root: string; pick: (s: string) =
           )}
         </div>
       ))}
-    </>
-  )
-}
-export function HistoryView({ root, repo }: { root: string; repo: string }) {
-  const [page, move] = useState(1)
-  const q = useQuery<Commit[]>(root + '/commits?page=' + page)
-  if (!q.data) return <Busy {...q} />
-  return (
-    <>
-      {q.data.map((c) => (
-        <div key={c.sha}>
-          <b className="row">
-            <GitCommitHorizontal />
-            {c.message}
-          </b>
-          <small>
-            {c.author} · {display(c.date)}
-          </small>
-          <External href={repo && repo + '/commit/' + c.sha}>{c.sha.slice(0, 8)}</External>
-        </div>
-      ))}
-      <div className="row">
-        <button disabled={page <= 1} onClick={() => move(page - 1)}>
-          Previous
-        </button>
-        <button disabled={q.data.length < 20} onClick={() => move(page + 1)}>
-          Next
-        </button>
-      </div>
     </>
   )
 }

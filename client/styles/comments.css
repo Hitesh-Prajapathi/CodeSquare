@@ -1,0 +1,96 @@
+.composer[open] {
+  margin: 0;
+  width: min(360px, calc(100vw - 16px));
+  padding: 16px 19px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  animation: pop 0.18s ease-out;
+  max-height: calc(100dvh - 16px);
+}
+.composer[open]::backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: #13131214;
+}
+.composer[open] > .row:first-child {
+  margin: 0 0 6px;
+}
+.composer .row {
+  gap: 7px;
+}
+.composer small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 11px DM;
+}
+.composer textarea {
+  width: 100%;
+  margin: 12px 0;
+  background: var(--tint);
+}
+.composer button,
+.composer select {
+  min-height: 35px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.composer blockquote,
+.note blockquote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 2px solid var(--brand);
+  font: 12px/1.5 DM;
+  margin: 8px 0 0;
+  padding: 5px 10px;
+  background: var(--tint);
+  max-height: 54px;
+  overflow: auto;
+}
+.code button,
+.gutter-badges {
+  user-select: none;
+}
+.code > div > button {
+  min-width: 46px;
+  padding-right: 12px;
+}
+.code .gutter-badges {
+  min-width: 25px;
+  display: flex;
+  align-items: center;
+  padding-left: 3px;
+  gap: 2px;
+}
+.code .gutter-badges button {
+  background: var(--brand);
+  color: #161713;
+  border-radius: 10px 10px 10px 3px;
+  min-width: 19px;
+  min-height: 19px;
+  justify-content: center;
+  font: bold 11px 'Inter Variable';
+  padding: 0 3px;
+  cursor: pointer;
+}
+::highlight(commented) {
+  background: #ff925077;
+}
+.inspect .note:has(.text) {
+  cursor: pointer;
+}
+.inspect .note:hover {
+  border-color: var(--accent);
+}
+.inspect .note {
+  scroll-margin: 15px;
+  border-radius: 12px;
+}
+.inspect .note:has(.tag) {
+  width: 100%;
+}
+[data-code-line]::selection,
+[data-code-line] ::selection {
+  background: #ff8e4677;
+}
