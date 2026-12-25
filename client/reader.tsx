@@ -35,6 +35,7 @@ import {
 } from './ui'
 import './styles/reader.css'
 import { BranchPicker, HistoryView } from './gitGraph'
+import { Assistant } from './assistant'
 import { Composer } from './composer'
 import { Branch, Source, EvidenceView, type Selection } from './source'
 import {
@@ -829,6 +830,20 @@ function Workspace({
           )}
         </aside>
       </div>
+      {item.repo && (
+        <div hidden={!!ref}>
+          <Assistant
+            key={item.id}
+            revision={item.id}
+            sha={item.repo.sha}
+            visit={(path) => {
+              find('')
+              exclude(false)
+              pick(path)
+            }}
+          />
+        </div>
+      )}
       {composer && (
         <Composer
           {...composer}

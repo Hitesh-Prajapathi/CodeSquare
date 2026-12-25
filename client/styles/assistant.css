@@ -1,0 +1,144 @@
+.float-logo {
+  position: fixed;
+  z-index: 6;
+  width: 50px;
+  height: 50px;
+  touch-action: none;
+  border: none;
+  padding: 0;
+  background: #181916;
+  border-radius: 17px;
+  box-shadow:
+    inset 0 0 0 1px #ffffff35,
+    0 6px 20px #19171133;
+  cursor: grab;
+}
+.float-logo:not(:disabled):hover {
+  background: #292a27;
+  transform: translateY(-3px);
+}
+.float-logo span {
+  width: 32px;
+  height: 32px;
+  background: url(/vectors/CodeSquare-inverse.svg) center/contain no-repeat;
+  animation: bob 3.2s ease-in-out infinite;
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-2px) rotate(-5deg);
+  }
+}
+.agent-box {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  z-index: 12;
+  box-shadow:
+    0 15px 60px #1112,
+    0 2px 9px #15161114;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  font-size: 14px;
+  animation: pop 0.22s;
+}
+.agent-head {
+  border-bottom: 1px solid var(--line);
+  padding: 13px 14px;
+  gap: 9px;
+}
+.agent-head .brand-mark {
+  width: 30px;
+  height: 30px;
+}
+.agent-head small {
+  display: block;
+  font-size: 11px;
+}
+.drag-handle {
+  margin: auto;
+  flex: 1;
+  touch-action: none;
+  cursor: move;
+  color: var(--subtle);
+  padding: 5px;
+  text-align: center;
+}
+.agent-box .iconbtn {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+.agent-consent {
+  padding: 19px;
+  gap: 10px;
+}
+.agent-consent > svg:first-child {
+  color: var(--accent);
+  width: 22px;
+  height: 22px;
+}
+.agent-box p {
+  font-size: 14px;
+  white-space: pre-wrap;
+  color: var(--mid);
+  line-height: 1.55;
+}
+.agent-messages {
+  padding: 20px;
+  overflow: auto;
+  flex: 1;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.agent-messages > * {
+  flex: none;
+}
+.agent-messages .bubble {
+  background: var(--tint);
+  padding: 10px 14px;
+  border-radius: 14px 14px 3px 14px;
+  align-self: flex-end;
+  max-width: 90%;
+}
+.agent-messages button {
+  border-radius: 11px;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 13px;
+}
+.agent-messages .spinner {
+  width: 24px;
+}
+.agent-messages button.text {
+  font: 12px DM;
+  min-height: 18px;
+}
+.agent-box form {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.agent-box textarea {
+  resize: none;
+  flex: 1;
+  border: none;
+  padding: 5px;
+  min-height: 42px;
+}
+.agent-box form small {
+  display: block;
+  font-size: 11px;
+  margin-top: 5px;
+}
+.marks {
+  background: var(--tint);
+  border-radius: 10px;
+  padding: 12px;
+}
+.marks p {
+  font-size: 13px;
+  margin: 3px 0 14px;
+}

@@ -8,6 +8,7 @@ import { passwordHash, check, digest, Problem, secret, matches, type Database } 
 import { assignments } from './assignments'
 import { reviews } from './reviews'
 import { candidate } from './submissions'
+import { assistant } from './assistant'
 import { format } from './format'
 import { GitHub } from './github'
 export async function owner(db: Database, email: string, password: string) {
@@ -125,7 +126,7 @@ export function app(db: Database, demo = false, git = new GitHub(demo)) {
     res.json({ email: (await db.users.findOne({ _id: res.locals.user }))?.email }),
   )
   api.post('/format', rateLimit({ windowMs: 60000, limit: 6 }), format)
-  api.use(assignments(db), reviews(db, git))
+  api.use(assignments(db), assistant(db, git), reviews(db, git))
   api.use(() => {
     throw new Problem(404, 'Route not found.')
   })
