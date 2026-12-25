@@ -45,6 +45,8 @@ export function app(db: Database, demo = false, git = new GitHub(demo)) {
     )
   }
   app.disable('x-powered-by')
+  app.set('trust proxy', 1)
+  app.get('/api/health', (_req, res) => res.json({ status: 'ok' }))
   app.use(
     helmet({
       strictTransportSecurity: process.env.APP_ORIGIN?.startsWith('https:') ? undefined : false,
