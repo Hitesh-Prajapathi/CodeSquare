@@ -41,6 +41,7 @@ import {
   ready,
   rubric,
   configSchema,
+  secureUrl,
 } from '../shared/contracts'
 import { useQuery, Busy, api, Alert, DueInput, Share, Badge, display, info } from './ui'
 import { cover, Illustration } from './visual'
@@ -77,6 +78,46 @@ const placeholders: Partial<Record<keyof typeof titles, string>> = {
   demo: 'https://',
 }
 const mainFields = Object.keys(fieldIcons) as (keyof typeof titles)[]
+function stepIssue(n: number, c: Config, hasFile: boolean): string {
+  if (n === 0) {
+    if (!c.title.trim()) return 'Add an assignment title to continue.'
+    if (c.mode === 'structured' && !c.brief.trim())
+      return 'Add assignment instructions to continue.'
+    if (c.mode === 'document') {
+      if (!hasFile && !c.briefUrl.trim()) return 'Attach a PDF or paste an HTTPS link to continue.'
+      if (!hasFile && !secureUrl.safeParse(c.briefUrl).success)
+        return 'Enter a valid HTTPS link to continue.'
+    }
+    if (c.mode === 'form' && !c.collects) return 'A form must collect submissions.'
+    if (c.collects) {
+      if (!c.deadlineAt || !Number.isFinite(Date.parse(c.deadlineAt)))
+        return 'Choose a deadline to continue.'
+      if (Date.parse(c.deadlineAt) <= Date.now()) return 'Choose a future deadline to continue.'
+      if (!c.zone.trim()) return 'Choose a time zone to continue.'
+    }
+    return ''
+  }
+  if (n === 1) {
+    if (
+      ![c.fields.repository, c.fields.site, c.fields.demo, c.fields.documents].includes('required')
+    )
+      return 'Require at least one deliverable to continue.'
+    if (c.questions.some((q) => !q.label.trim()))
+      return 'Complete or remove blank custom questions.'
+    return ''
+  }
+  if (n === 2) {
+    if (c.rubric.some((r) => !r.label.trim())) return 'Name every rubric criterion.'
+    if (new Set(c.rubric.map((r) => r.label.trim().toLowerCase())).size < c.rubric.length)
+      return 'Give each rubric criterion a unique name.'
+    if (c.rubric.some((r) => !Number.isInteger(r.max) || r.max < 1 || r.max > 100))
+      return 'Set each criterion maximum between 1 and 100.'
+    const sum = c.rubric.reduce((acc, r) => acc + r.max, 0)
+    if (sum !== 100) return 'Set rubric totals to 100 (currently ' + sum + ').'
+    return ''
+  }
+  return ''
+}
 function LivePreview({ config: c }: { config: Config }) {
   const [small, size] = useState(false)
   const shown = keys.filter((k) => c.fields[k] && c.fields[k] !== 'off')
@@ -186,7 +227,22 @@ function Editor({ source }: { source?: Assignment }) {
     error('')
   }
   const validSteps = config.collects ? [0, 1, 2, 3] : [0, 3]
+  const stepIssues: Record<number, string> = {
+    0: stepIssue(0, config, !!filename),
+    1: stepIssue(1, config, !!filename),
+    2: stepIssue(2, config, !!filename),
+  }
+  let maxUnlockedIndex = 0
+  while (maxUnlockedIndex < validSteps.length - 1 && !stepIssues[validSteps[maxUnlockedIndex]]) {
+    maxUnlockedIndex++
+  }
+  const currentIssue = stepIssues[step] ?? ''
+  const nextBlocked = validSteps.indexOf(step) + 1 > maxUnlockedIndex
+  const blockerMessage = currentIssue || stepIssues[validSteps[maxUnlockedIndex]] || ''
+  const previewLocked = maxUnlockedIndex < validSteps.length - 1
   function change(n: number) {
+    const targetIdx = validSteps.indexOf(n)
+    if (targetIdx === -1 || targetIdx > maxUnlockedIndex) return
     move(n)
     window.scrollTo(0, 0)
     error('')
@@ -282,7 +338,12 @@ function Editor({ source }: { source?: Assignment }) {
           Save draft
         </button>
         {step < 3 && (
-          <button className="primary" onClick={() => change(3)}>
+          <button
+            className="primary"
+            disabled={previewLocked}
+            title={previewLocked ? stepIssues[validSteps[maxUnlockedIndex]] : undefined}
+            onClick={() => change(3)}
+          >
             <Eye />
             Preview
           </button>
@@ -290,18 +351,23 @@ function Editor({ source }: { source?: Assignment }) {
       </div>
       <div className={step === 3 ? 'builder-grid final' : 'builder-grid'}>
         <aside className="rail">
-          <nav className="steps">
-            {validSteps.map((n, i) => (
-              <button
-                key={n}
-                aria-current={step === n ? 'step' : undefined}
-                className={step === n ? 'active' : step > n ? 'completed' : ''}
-                onClick={() => change(n)}
-              >
-                <span>{step > n ? <Check /> : i + 1}</span>
-                {steps[n]}
-              </button>
-            ))}
+          <nav className="steps" aria-label="Assignment setup steps">
+            {validSteps.map((n, i) => {
+              const locked = i > maxUnlockedIndex
+              return (
+                <button
+                  key={n}
+                  disabled={locked}
+                  title={locked ? stepIssues[validSteps[maxUnlockedIndex]] : undefined}
+                  aria-current={step === n ? 'step' : undefined}
+                  className={step === n ? 'active' : step > n ? 'completed' : ''}
+                  onClick={() => change(n)}
+                >
+                  <span>{step > n ? <Check /> : i + 1}</span>
+                  {steps[n]}
+                </button>
+              )
+            })}
           </nav>
           <div className="rail-info stack">
             <span className="caption">Current assignment</span>
@@ -753,9 +819,14 @@ function Editor({ source }: { source?: Assignment }) {
             </>
           )}
           <Alert>{message}</Alert>
-          <div className="row">
+          <div className="row wrap">
             {step > 0 && (
               <button onClick={() => change(validSteps[validSteps.indexOf(step) - 1])}>Back</button>
+            )}
+            {step < 3 && nextBlocked && blockerMessage && (
+              <small className="step-hint" role="status">
+                {blockerMessage}
+              </small>
             )}
             {step === 3 ? (
               <button className="primary push" disabled={pending} onClick={() => save(true)}>
@@ -764,6 +835,8 @@ function Editor({ source }: { source?: Assignment }) {
             ) : (
               <button
                 className="primary push"
+                disabled={nextBlocked}
+                title={nextBlocked ? blockerMessage : undefined}
                 aria-label={step === 2 || !config.collects ? 'Preview assignment' : 'Continue'}
                 onClick={() => change(validSteps[validSteps.indexOf(step) + 1])}
               >

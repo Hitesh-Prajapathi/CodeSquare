@@ -52,6 +52,21 @@
 .steps button.completed {
   color: var(--mid);
 }
+.steps button:disabled {
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.52;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.steps button:disabled span {
+  background: var(--shade);
+}
+.step-hint {
+  color: var(--muted);
+  font-size: 13px;
+  margin-inline-end: auto;
+}
 .steps button:not(:last-child):after {
   position: absolute;
   top: 47px;
