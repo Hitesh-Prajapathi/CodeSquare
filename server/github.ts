@@ -1,11 +1,34 @@
-import type { Pin, TreeFile, Commit, Evidence } from '../shared/contracts'
+import type { Pin, TreeFile, Commit, Evidence, BranchRef } from '../shared/contracts'
 import { Problem, check } from './core'
 export const fixtureUrl = 'https://github.com/codesquare-labs/orbit'
 const files: Record<string, string> = {
   'README.md':
-    '# Orbit\n\nA small task planner for product teams.\n\n## Getting started\n\nInstall dependencies with `npm ci` and run `npm run dev`. Configure `MONGODB_URI` on the server.\n\n## Project layout\n\n- **client** · React task board\n- **server** · Express routes and database services\n- **tests** · API and validation checks\n\n## Testing\n\nRun `npm test` to execute the suite.\n\n## Code0 usage\n\nThis is a fictional repository fixture for reviewer practice.',
-  'server/routes/tasks.ts':
-    'import { Router } from "express"\nimport { tasks } from "../models/task"\n\nexport const router = Router()\n\nrouter.get("/tasks", async (req, res) => {\n  const items = await tasks.find({\n    workspace: req.session.workspace\n  }).sort({ createdAt: -1 }).limit(25).toArray()\n  res.json({ items })\n})',
+    '# Orbit\n\nA small task planner for product teams.\n\n## Getting started\n\nInstall dependencies with `npm ci` and run `npm run dev`. Configure `MONGODB_URI` on the server.\n\n## Project layout\n\n- **client** · React task board\n- **server** · Express routes and database services\n- **tests** · API and validation checks\n\n## Testing\n\nRun `npm test` to execute the suite.',
+  'server/routes/tasks.ts': `import { Router } from 'express'
+import { tasks } from '../models/task'
+import { requireUser } from '../auth'
+
+export const router = Router()
+
+router.get('/tasks', requireUser, async (req, res) => {
+  const workspace = req.session.workspaceId
+  const items = await tasks
+    .find({ workspace })
+    .sort({ createdAt: -1 })
+    .limit(25)
+    .toArray()
+
+  res.json({ items })
+})
+
+router.get('/tasks/:id', requireUser, async (req, res) => {
+  const task = await tasks.findOne({
+    id: req.params.id,
+    workspace: req.session.workspaceId
+  })
+  if (!task) return res.sendStatus(404)
+  res.json(task)
+})`,
   'server/models/task.ts':
     'import { db } from "../database"\nexport const tasks = db.collection("tasks")',
   'server/database.ts':
@@ -50,6 +73,17 @@ export const fixturePin = {
   sha: 'a47c92e' + '2'.repeat(33),
   tree: '3'.repeat(40),
   observedAt: new Date().toISOString(),
+}
+const boardHead = 'b'.repeat(40)
+function sampleFiles(pin: Pin) {
+  return pin.sha === boardHead
+    ? {
+        ...files,
+        'client/src/Board.tsx':
+          'export default function Board(){ return <section>Design preview</section> }',
+        'client/src/layout.css': '.board { display:grid; gap: 1rem }',
+      }
+    : files
 }
 export class GitHub {
   constructor(private demo = false) {}
@@ -136,7 +170,7 @@ export class GitHub {
     if (p.repoId === -1)
       return {
         truncated: false,
-        files: Object.entries(files).map(([key, text]) =>
+        files: Object.entries(sampleFiles(p)).map(([key, text]) =>
           describe(key, text === 'large' ? 1900000 : text.length, 'blob'),
         ),
       }
@@ -177,7 +211,7 @@ export class GitHub {
     const item = tree.files.find((x) => x.path === path)
     check(item && item.type !== 'tree', 404, 'File unavailable.')
     if (item.reason) return { reason: item.reason }
-    if (p.repoId === -1) return { text: files[path] }
+    if (p.repoId === -1) return { text: sampleFiles(p)[path] }
     const obj = await this.request(
       p.owner +
         '/' +
@@ -198,25 +232,63 @@ export class GitHub {
       return { reason: 'Binary or unsupported encoding' }
     }
   }
-  async history(p: Pin, page: number): Promise<Commit[]> {
+  async branches(p: Pin, page: number): Promise<BranchRef[]> {
     await this.verify(p)
     if (p.repoId === -1)
       return page > 1
         ? []
-        : ['Document project setup', 'Test task limits', 'Add task board', 'Connect database'].map(
-            (message, i) => ({
-              sha: i ? String(i).repeat(40) : p.sha,
-              message,
-              date: new Date(Date.parse(p.observedAt) - i * 3600000).toISOString(),
-              author: 'Asha Rao',
-            }),
-          )
+        : [
+            { name: 'main', sha: fixturePin.sha, page },
+            { name: 'feature/board', sha: boardHead, page },
+            { name: 'tests/limits', sha: '2'.repeat(40), page },
+          ]
+    const rows = await this.request(
+      p.owner + '/' + p.repo + '/branches?per_page=100&page=' + page,
+      true,
+    )
+    return rows.map((b: any) => ({ name: b.name, sha: b.commit.sha, page }))
+  }
+  async explore(p: Pin, page: number, sha: string): Promise<Pin> {
+    const branch = (await this.branches(p, page)).find((b) => b.sha === sha)
+    check(branch, 409, 'This branch moved. Refresh the branch list and try again.')
+    if (p.repoId === -1) return { ...p, branch: branch.name, sha }
+    const c = await this.request(p.owner + '/' + p.repo + '/commits/' + sha, true)
+    check(c.sha === sha && c.commit.tree.sha, 422, 'Branch unavailable.')
+    return { ...p, sha, branch: branch.name, tree: c.commit.tree.sha }
+  }
+  async history(p: Pin, page: number): Promise<Commit[]> {
+    await this.verify(p)
+    if (p.repoId === -1) {
+      if (page > 1) return []
+      const rows: [string, string, string[]][] = [
+        [fixturePin.sha, 'Merge board and API changes', ['1', 'b']],
+        ['1', 'Test pagination limits', ['2']],
+        ['b', 'Build board layout', ['3']],
+        ['2', 'Add task routes', ['3']],
+        ['3', 'Connect database', ['4']],
+        ['4', 'Initial project setup', []],
+      ]
+      const list =
+        p.sha === boardHead
+          ? [rows[2], ...rows.slice(4)]
+          : p.sha === '2'.repeat(40)
+            ? rows.slice(3)
+            : rows
+      return list.map(([sha, message, parents], i) => ({
+        sha: sha.length === 1 ? sha.repeat(40) : sha,
+        parents: parents.map((s) => s.repeat(40)),
+        message,
+        date: new Date(Date.parse(p.observedAt) - i * 3600000).toISOString(),
+        author: 'Asha Rao',
+      }))
+    }
     const r = await this.request(
       p.owner + '/' + p.repo + '/commits?sha=' + p.sha + '&per_page=20&page=' + page,
       true,
     )
     return r.map((c: any) => ({
       sha: c.sha,
+      parents: (c.parents ?? []).map((parent: any) => parent.sha),
       message: c.commit.message.split('\n')[0],
       date: c.commit.author.date,
       author: c.commit.author.name,

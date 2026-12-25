@@ -37,9 +37,7 @@ export const presets = {
     title: 'required',
     repository: 'required',
     site: 'optional',
-    demo: 'optional',
-    summary: 'optional',
-    stack: 'optional',
+    demo: 'off',
     documents: 'optional',
   },
   Documents: { name: 'required', email: 'required', documents: 'required' },
@@ -66,7 +64,8 @@ const config = z
   .object({
     title: required(120),
     mode: z.enum(['form', 'document', 'structured']),
-    brief: z.string().max(20000),
+    reviewBrief: z.string().max(2600).optional(),
+    brief: z.string().max(60000),
     briefUrl: z.union([secureUrl, z.literal('')]),
     collects: z.boolean(),
     deadlineAt: z.iso.datetime().nullable(),
@@ -91,7 +90,7 @@ export type Assignment = Config & {
   count: number
   done: number
 }
-export type PublicConfig = Omit<Config, 'rubric'> & {
+export type PublicConfig = Omit<Config, 'rubric' | 'reviewBrief'> & {
   slug: string
   briefFile?: string
   serverNow: string
@@ -100,6 +99,7 @@ export function fresh(): Config {
   return {
     title: '',
     mode: 'form',
+    reviewBrief: '',
     brief: '',
     briefUrl: '',
     collects: true,
@@ -110,22 +110,47 @@ export function fresh(): Config {
     rubric: structuredClone(rubric),
   }
 }
+// Shared between the editor, restored drafts and publication.
+export function stepProblem(
+  a: Config,
+  step: number,
+  hasFile: boolean,
+  now = Date.now(),
+): string | undefined {
+  if (step === 0) {
+    if (!a.title.trim()) return 'Add an assignment title.'
+    if (a.mode === 'form' && !a.collects) return 'A form must collect submissions.'
+    if (a.mode === 'structured' && !a.brief.trim()) return 'Add assignment instructions.'
+    if (a.mode === 'document' && !hasFile && !secureUrl.safeParse(a.briefUrl).success)
+      return 'Attach a PDF or enter a valid HTTPS link.'
+    if (a.collects && (!a.deadlineAt || !(Date.parse(a.deadlineAt) > now)))
+      return 'Choose a future deadline.'
+  } else if (a.collects && step === 1) {
+    if (
+      ![a.fields.repository, a.fields.site, a.fields.demo, a.fields.documents].includes('required')
+    )
+      return 'Require at least one deliverable (repository, live site, demo or documents).'
+    if (!config.shape.questions.safeParse(a.questions).success)
+      return 'Complete or remove empty questions. Use up to 250 characters.'
+    if (new Set(a.questions.map((q) => q.id)).size !== a.questions.length)
+      return 'Use unique question identifiers.'
+  } else if (a.collects && step === 2) {
+    if (!config.shape.rubric.safeParse(a.rubric).success)
+      return 'Name every criterion and assign 1 to 100 whole points.'
+    if (
+      a.rubric.reduce((s, c) => s + c.max, 0) !== 100 ||
+      new Set(a.rubric.map((c) => c.label.trim().toLowerCase())).size !== a.rubric.length
+    )
+      return 'Give each criterion a unique name and set the total to 100.'
+    if (new Set(a.rubric.map((c) => c.id)).size !== a.rubric.length)
+      return 'Use unique criterion identifiers.'
+  }
+}
 export function ready(a: Config, hasFile: boolean, now = Date.now()) {
-  if (!a.title.trim()) return 'Add an assignment title.'
-  if (a.mode === 'form' && !a.collects) return 'A form must collect submissions.'
-  if (a.mode === 'structured' && !a.brief.trim()) return 'Add assignment instructions.'
-  if (a.mode === 'document' && !a.briefUrl && !hasFile) return 'Attach a PDF or link to the brief.'
-  if (!a.collects) return
-  if (!a.deadlineAt || Date.parse(a.deadlineAt) <= now) return 'Choose a future deadline.'
-  if (![a.fields.repository, a.fields.site, a.fields.demo, a.fields.documents].includes('required'))
-    return 'Require at least one deliverable (repository, live site, demo or documents).'
-  if (
-    a.rubric.reduce((n, c) => n + c.max, 0) !== 100 ||
-    new Set(a.rubric.map((c) => c.label.trim().toLowerCase())).size < a.rubric.length
-  )
-    return 'Give each criterion a unique name and set the total to 100.'
-  if ([a.questions, a.rubric].some((list) => new Set(list.map((q) => q.id)).size !== list.length))
-    return 'Use unique identifiers.'
+  for (const step of [0, 1, 2]) {
+    const problem = stepProblem(a, step, hasFile, now)
+    if (problem) return problem
+  }
 }
 export type Pin = {
   owner: string
@@ -174,6 +199,10 @@ export const note = z.object({
   path: required(1024).optional(),
   start: z.number().int().positive().optional(),
   end: z.number().int().positive().optional(),
+  startColumn: z.number().int().nonnegative().optional(),
+  endColumn: z.number().int().nonnegative().optional(),
+  quote: z.string().max(200).optional(),
+  branch: required(1024).optional(),
 })
 export const reviewInput = z
   .object({
@@ -189,7 +218,14 @@ export type Review = Omit<z.infer<typeof reviewInput>, 'expectedVersion'> & {
 }
 export type TreeFile = { path: string; size: number; type: string; reason?: string }
 export type Evidence = { label: string; path?: string }
-export type Commit = { sha: string; message: string; date: string; author: string }
+export type BranchRef = { name: string; sha: string; page: number }
+export type Commit = {
+  parents: string[]
+  sha: string
+  message: string
+  date: string
+  author: string
+}
 export const maxPDF = 5242880
 export const part = z
   .object({

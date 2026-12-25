@@ -9,7 +9,7 @@ import { assignments } from './assignments'
 import { reviews } from './reviews'
 import { candidate } from './submissions'
 import { format } from './format'
-import { GitHub, fixtureUrl } from './github'
+import { GitHub } from './github'
 export async function owner(db: Database, email: string, password: string) {
   check(
     email && password?.length >= 12,
@@ -33,6 +33,16 @@ export async function owner(db: Database, email: string, password: string) {
 export function app(db: Database, demo = false, git = new GitHub(demo)) {
   const api = express.Router(),
     app = express()
+  const origin = demo ? '' : (process.env.APP_ORIGIN ?? '').trim().replace(/\/$/, '')
+  if (origin) {
+    const parsed = new URL(origin)
+    check(
+      parsed.origin === origin &&
+        (parsed.protocol === 'https:' || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)),
+      500,
+      'APP_ORIGIN must be the frontend HTTPS origin.',
+    )
+  }
   app.disable('x-powered-by')
   app.use(
     helmet({
@@ -46,12 +56,12 @@ export function app(db: Database, demo = false, git = new GitHub(demo)) {
   api.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
     if (req.method !== 'GET') {
-      const origin = req.get('origin')
-      const local = origin && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+      const requestOrigin = req.get('origin')
+      const local =
+        requestOrigin && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(requestOrigin)
       check(
         req.get('X-CodeSquare') === '1' &&
-          (!origin ||
-            (process.env.APP_ORIGIN && !demo ? origin === process.env.APP_ORIGIN : local)),
+          (!requestOrigin || (origin ? requestOrigin === origin : local)),
         403,
         'Request origin not allowed.',
       )
@@ -66,7 +76,7 @@ export function app(db: Database, demo = false, git = new GitHub(demo)) {
       legacyHeaders: false,
       message: { error: { message: 'Please wait before retrying.' } },
     }),
-    express.json({ limit: '128kb' }),
+    express.json({ limit: '384kb' }),
   )
   const token = (req: express.Request) =>
     digest((req.headers.cookie ?? '').match(/(?:^|; *)cs=([a-f0-9]{64})/)?.[1] ?? '')
@@ -87,7 +97,7 @@ export function app(db: Database, demo = false, git = new GitHub(demo)) {
     res.cookie('cs', key, {
       httpOnly: true,
       sameSite: 'strict',
-      secure: !demo && !!process.env.APP_ORIGIN?.startsWith('https:'),
+      secure: origin.startsWith('https:'),
       maxAge: 28800000,
     })
     res.json({ email: user.email })
@@ -99,7 +109,8 @@ export function app(db: Database, demo = false, git = new GitHub(demo)) {
   api.get('/info', (_req, res) =>
     res.json({
       demo,
-      fixture: demo ? fixtureUrl : null,
+      groq: Boolean(process.env.GROQ_API_KEY),
+      origin,
       format: !!(process.env.FORMAT_API_KEY && process.env.FORMAT_MODEL),
     }),
   )

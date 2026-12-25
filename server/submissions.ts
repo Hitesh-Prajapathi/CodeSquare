@@ -19,7 +19,7 @@ import {
 import type { GitHub } from './github'
 export const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { files: 5, fileSize: maxPDF, fields: 1, fieldSize: 100000, parts: 8 },
+  limits: { files: 5, fileSize: maxPDF, fields: 1, fieldSize: 350000, parts: 8 },
 })
 export async function download(db: Database, owner: string, id: string, res: Response) {
   const a = found(await db.assets.findOne({ _id: id, owner }))
