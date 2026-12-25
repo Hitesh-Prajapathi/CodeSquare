@@ -49,6 +49,14 @@ Routes are relative to `/api/v1`. Browser writes send `X-CodeSquare: 1` and use 
 | Submit | POST `/public/:slug/submissions` |
 | Private read or revision | GET or PUT `/entries/:id` |
 | Queue | GET `/assignments/:id/submissions?q=…&state=…&page=1&limit=6&order=newest` |
+| Owner’s unfinished reviews | GET `/review-queue?q=…&page=1&limit=6&order=newest` |
+| Next open review | GET `/review-queue/next/:submissionId` |
+| Candidate details | GET `/submissions/:id/profile` |
+| Complete workbook | GET `/assignments/:id/submissions.xlsx` |
+| Branch metadata | GET `/revisions/:id/branches?page=1` |
+| Read-only alternate branch | GET `/revisions/:id/explore/:page/:sha/tree` or file, evidence or commits |
+| Optional project questions | POST `/revisions/:id/assistant` |
+| Generate HTML proposal | POST `/webpage` |
 | Versions | GET `/submissions/:id/revisions` |
 | Review context | GET `/revisions/:id` |
 | Source | GET `/revisions/:id/tree`, `/file?path=…`, `/commits` or `/evidence` under the same revision |
@@ -56,6 +64,8 @@ Routes are relative to `/api/v1`. Browser writes send `X-CodeSquare: 1` and use 
 | Complete or reopen | POST `/revisions/:id/review/complete` or `/revisions/:id/review/reopen` |
 
 The submission queue returns a page of rows, a total for the current filters, assignment-wide counts by review state and an overall count. Sorting uses the updated time and the entry ID to break ties. Use `newest` or `oldest` and a page size of 1–25. Assignment cards read the saved draft step separately from the public configuration.
+
+The global queue uses only assignments owned by the signed-in recruiter. Next review follows descending update time and ID, wraps after the final open item, and returns to the queue if no other item is available. Only the ID and current revision number of the next item are returned.
 
 Submission requests accept a JSON body or multipart form with a JSON string in the manifest field and PDF parts named file0 through file4. Example for the Quick preset follows.
 
