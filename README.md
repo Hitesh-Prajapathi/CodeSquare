@@ -4,7 +4,7 @@ A MERN application for collecting technical assignments and reviewing the exact 
 
 A recruiter can publish an existing brief or a form, a candidate can correct an entry before its deadline, and the reviewer can annotate source lines and score one specific revision. A later push to GitHub never silently changes the code under review. The review queue gathers unfinished work across an owner’s assignments. The revision comparison highlights changed fields, documents and commits.
 
-[Light workspace](docs/screenshots/assignments.png) · [Dark workspace](docs/screenshots/dark.png) · [Interface guide](docs/interface.md)
+[Interface guide](docs/interface.md) · [Engineering notes](docs/engineering.md) · [Review tools](docs/review-tools.md)
 
 ## Features
 
@@ -16,8 +16,6 @@ A recruiter can publish an existing brief or a form, a candidate can correct an 
 - Explore a pinned GitHub repository, switch to live branch heads on demand, expand a merge graph, and return to the submitted version. Select text to add numbered comments and click a comment to revisit its source.
 - Optionally ask a Groq assistant about the submitted code. Review citations and provisional scores against the rubric. Final marks are entered and saved manually.
 - Switch between light and dark themes, filter queues and return to the last candidate. The narrow layout switches between Files, Code and Review.
-
-![CodeSquare review workspace showing a note attached to a source range](docs/screenshots/note.png)
 
 ## Run the local demo
 
@@ -46,10 +44,6 @@ Use fictional records only. The demo listens on loopback. Links created on local
 4. Open the public link. For an offline test paste `https://github.com/codesquare-labs/orbit` into the repository field in demo mode. For a live check use your own public GitHub URL. Supply a document title with a PDF or an HTTPS link. Save the private receipt before closing the tab.
 5. As the owner, score the entry and mark it Reviewed. Use the private link to change the live site. The queue now shows one entry with a new revision marked Unreviewed. Choose the previous revision to see the original score in read-only mode.
 6. Use **Edit deadline** in the queue to move the cutoff into the past. Check that public and private student routes close. Set a future cutoff to reopen the same links.
-
-[Candidate details](docs/screenshots/profile.png) · [Comparison](docs/screenshots/compare.png) · [Branch picker](docs/screenshots/branches.png) · [Commit graph](docs/screenshots/graph.png) · [Comment editor](docs/screenshots/composer.png) · [HTML page](docs/screenshots/html.png)
-
-[Assignment cards](docs/screenshots/assignments.png) · [Form builder](docs/screenshots/builder.png) · [Candidate page](docs/screenshots/candidate.png) · [Queue](docs/screenshots/queue.png) · [Reader](docs/screenshots/review.png) · [Mobile](docs/screenshots/mobile.png)
 
 ## Run with persistent data
 
