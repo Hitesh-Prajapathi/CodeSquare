@@ -90,8 +90,8 @@ Errors use an error object with a message and optional field errors. A missing o
 
 ## Walkthrough for an engineering review
 
-1. Start at the candidate form in client/portal.tsx. Trace the request through shared/contracts.ts, server/submissions.ts and the four transaction writes.
-2. Open server/github.ts and show why the server constructs its own GitHub API path. The browser cannot choose an arbitrary server-side fetch destination.
-3. Compare one user's review with a replacement submission using server/reviews.ts. Distinguish pending marks from an explicit zero.
-4. Run the tests in tests/codesquare.test.ts. Explain why an ordinary pre-insert find cannot replace the unique index.
+1. Start at the candidate form in client/portal.jsx. Trace the request through shared/contracts.js, server/submissions.js and the four transaction writes.
+2. Open server/github.js and show why the server constructs its own GitHub API path. The browser cannot choose an arbitrary server-side fetch destination.
+3. Compare one user's review with a replacement submission using server/reviews.js. Distinguish pending marks from an explicit zero.
+4. Run the tests in tests/codesquare.test.js. Explain why an ordinary pre-insert find cannot replace the unique index.
 5. In the browser, switch a published deadline into the past, demonstrate the closed route, then reopen it. Point out the link possession and lost-link limitations.
