@@ -1,6 +1,6 @@
 # CodeSquare
 
-MERN + TypeScript platform for collecting technical assignments and reviewing the exact Git commit submitted.
+MERN (JavaScript) platform for collecting technical assignments and reviewing the exact Git commit submitted.
 
 **Live:** https://codesquare-wqd4.onrender.com  
 **Docs:** [Interface](docs/interface.md) · [Engineering](docs/engineering.md) · [Review tools](docs/review-tools.md) · [Code0 log](docs/code0-usage.md)
@@ -24,7 +24,7 @@ MERN + TypeScript platform for collecting technical assignments and reviewing th
 
 | Layer | Technology |
 | --- | --- |
-| Client | React 19, TypeScript, Vite 7, React Router 7, Prism, Lucide, Luxon |
+| Client | React 19, JavaScript, Vite 7, React Router 7, Prism, Lucide, Luxon |
 | Server | Node.js 24, Express 5, Zod 4, Helmet, Multer, ExcelJS, `pdf-parse` |
 | Database | MongoDB 8 replica set (Atlas M0 in production, Docker Compose in dev) |
 | AI / Telemetry | `@langchain/groq`, `@langchain/core`, `@langfuse/langchain`, `@langfuse/otel` |
@@ -88,7 +88,7 @@ npm start
 
 | Path | Responsibility |
 | --- | --- |
-| `shared/contracts.ts` | Zod schemas, field policies, presets, step validation, rubric rules |
+| `shared/contracts.js` | Zod schemas, field policies, presets, step validation, rubric rules |
 | `client/` | React routes (`workspace`, `builder`, `portal`, `reader`, `source`, `gitGraph`, `composer`, `revisions`, `profile`, `assistant`, `htmlBrief`) |
 | `server/` | Express app (`app`, `assignments`, `submissions`, `reviews`, `github`, `export`, `assistant`, `telemetry`, `core`) |
 | `tests/` | API and MongoDB transaction integration tests |
@@ -99,7 +99,7 @@ npm start
 | Command | Checks |
 | --- | --- |
 | `npm run lint` | Prettier formatting |
-| `npm run check` | Strict TypeScript (`tsc --noEmit`) |
+| `npm run check` | Node ESM syntax check across `shared/`, `server/`, `scripts/`, `tests/` |
 | `npm test` | 20 API & MongoDB replica-set tests |
 | `npm run build` | Production Vite bundle |
 | `npm run test:browser` | End-to-end Playwright flow (`npx playwright install chromium` first) |
