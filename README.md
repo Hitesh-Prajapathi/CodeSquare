@@ -7,7 +7,9 @@ MERN + TypeScript platform for collecting technical assignments and reviewing th
 
 ## Demo
 
-https://github.com/user-attachments/assets/34e6b1f9-6f17-4ca1-9c76-2fc73714d306
+[![Watch the CodeSquare demo on YouTube](https://img.youtube.com/vi/ClJk1ifKgG4/maxresdefault.jpg)](https://youtu.be/ClJk1ifKgG4)
+
+[Watch on YouTube (6 min walkthrough)](https://youtu.be/ClJk1ifKgG4)
 
 ## Features
 
