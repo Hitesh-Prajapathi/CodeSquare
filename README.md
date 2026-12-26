@@ -3,8 +3,11 @@
 MERN + TypeScript platform for collecting technical assignments and reviewing the exact Git commit submitted.
 
 **Live:** https://codesquare-wqd4.onrender.com  
-**Demo:** [Watch walkthrough (6 min MP4)](docs/demo-recording.mp4)  
 **Docs:** [Interface](docs/interface.md) · [Engineering](docs/engineering.md) · [Review tools](docs/review-tools.md) · [Code0 log](docs/code0-usage.md)
+
+## Demo
+
+https://github.com/user-attachments/assets/34e6b1f9-6f17-4ca1-9c76-2fc73714d306
 
 ## Features
 
