@@ -19,7 +19,7 @@ Each exercise needs your own inspection or change and verification. Record faile
 | Review submission retries for request IDs used with changed data. Suggest one missing regression test. | Add or refine a test. Check the persisted revision count and HTTP status. |
 | Trace how a GitHub commit follows an edited submission into the source reader. | Run the mock adapter test. If network access is available, run the live smoke check and compare the pinned version on GitHub. |
 | Check whether an incomplete rubric treats an explicit zero as missing. | Verify a pending score and zero in the UI, then run the review integration test. |
-| Inspect the file tree’s keyboard navigation and propose one accessibility improvement. | Test with keyboard and a small viewport. Verify the change using a browser test and the TypeScript checks. |
+| Inspect the file tree’s keyboard navigation and propose one accessibility improvement. | Test with keyboard and a small viewport. Verify the change using a browser test and the syntax/build checks. |
 
 ## Copy this entry for each completed activity
 
