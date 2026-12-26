@@ -10,3 +10,5 @@ test-results/
 playwright-report/
 .code0/
 .playwright-mcp/
+docs/CodeSquare-PRD.md
+docs/CodeSquare-PRD.pdf

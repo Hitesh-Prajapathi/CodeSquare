@@ -4,9 +4,7 @@ A MERN application for collecting technical assignments and reviewing the exact 
 
 A recruiter can publish an existing brief or a form, a candidate can correct an entry before its deadline, and the reviewer can annotate source lines and score one specific revision. A later push to GitHub never silently changes the code under review. The review queue gathers unfinished work across an owner’s assignments. The revision comparison highlights changed fields, documents and commits.
 
-[Interface walkthrough](docs/CodeSquare-V4-Tour.mp4) · [Light workspace](docs/screenshots/assignments.png) · [Dark workspace](docs/screenshots/dark.png) · [Interface guide](docs/interface.md)
-
-The walkthrough is a browser recording of the application using fictional records and a temporary local database. The recorder mirrors the pointer because the browser omits the operating system cursor. The local assignment URL only works during that demo session.
+[Light workspace](docs/screenshots/assignments.png) · [Dark workspace](docs/screenshots/dark.png) · [Interface guide](docs/interface.md)
 
 ## Features
 
