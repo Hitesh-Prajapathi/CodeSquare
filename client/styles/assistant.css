@@ -32,8 +32,9 @@
   position: fixed;
   display: flex;
   flex-direction: column;
+  max-width: calc(100vw - 20px);
   max-height: calc(100dvh - 20px);
-  overflow: auto;
+  overflow: hidden;
   z-index: 12;
   box-shadow:
     0 15px 60px #1112,
@@ -43,6 +44,37 @@
   border-radius: 21px;
   font-size: 14px;
   animation: pop 0.22s;
+}
+.agent-box.chat {
+  width: min(440px, calc(100vw - 20px));
+  height: min(560px, calc(100dvh - 24px));
+  min-width: min(300px, calc(100vw - 20px));
+  min-height: 300px;
+  resize: both;
+}
+.agent-messages .prose {
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.agent-messages .prose :is(h1, h2, h3) {
+  font-size: 14px;
+  margin: 0.7em 0 0.35em;
+}
+.agent-messages .prose p {
+  margin: 0.4em 0;
+  white-space: normal;
+}
+.agent-messages .prose ul,
+.agent-messages .prose ol {
+  margin: 0.35em 0;
+  padding-left: 18px;
+}
+.agent-messages .prose li {
+  margin-top: 3px;
+}
+.agent-messages .prose code {
+  font-size: 12.5px;
+  padding: 1px 4px;
 }
 .agent-head {
   border-bottom: 1px solid var(--line);

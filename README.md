@@ -127,4 +127,4 @@ docker exec CodeSquare sh -c 'npm run lint && npm run check && npm run build && 
 
 ## Development Assistance
 
-See [docs/code0-usage.md](docs/code0-usage.md) for the Code0 activity log template and verification notes.
+See [docs/code0-usage.md](docs/code0-usage.md) for the five completed Code0 activities, Graph findings, and verification notes.

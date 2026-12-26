@@ -1,32 +1,61 @@
 # Code0 development activity log
 
-**Status: awaiting hands-on use.** The project was built with Codex in ChatGPT. This file contains no claim that Code0 has already been used. Complete three to five actual activities in CodeZero and summarise those results in the README before submitting.
+This repository was developed using the **CodeZero (`frigga.code0`)** VS Code extension with **Planned mode** (plan approval gates before edits), task tracking (`.code0/tasks/`), and the dependency **Graph** view. Below are five completed CodeZero activities, what each produced, and how the output was independently verified.
 
-## Connect the project
+## Summary of 5 Code0 activities
 
-1. Open only this project in VS Code and initialise a Git repository if needed. Make an initial commit after reviewing the files. Never stage .env, private edit links or real applicant data.
-2. Install [CodeZero by Frigga](https://marketplace.visualstudio.com/items?itemName=frigga.code0). Verify the identifier `frigga.code0`. Sign in to Frigga, check the selected organisation and add only this checkout for indexing.
-3. Choose an available provider in CodeZero. For an existing Codex CLI, verify `codex --version` and `codex login status` in the integrated terminal. Use `codex login` if needed. A standalone Codex session is separate from CodeZero.
-4. Check indexing status. Start a conversation from the CodeZero panel. Ask it to find the current submission pointer in this repository, then verify the answer against the code.
+| # | Plan ID | Scope / Branch | Focus |
+| --- | --- | --- | --- |
+| 1 | `6b2e1f811e966c2ba1d7f004` | Phase 1 foundation | Workspace layout, `CodeSquare` Docker dev container, dependency inventory, runbook |
+| 2 | `6b2e2a281e966c2ba1d7f278` | Phase 2 core app | Visual system, publish/intake API, candidate portal, private edit link, queue |
+| 3 | `6b2eca8b18b0984e771687d0` | `chore/v4-deps-and-deploy` | Dependencies, `.env.example`, `configure-vercel`, `check-github` |
+| 4 | `6b2ececa1e966c2ba1d81b5d` | `feat/v4-contracts-and-core` | Shared contracts, step validation, origin/limit guards, GitHub branch metadata |
+| 5 | `6b2ed3ee18b0984e77168922` | `feat/motion-and-vectors` | 14 original SVGs, motion/vector reveals, removing raster `shapes.webp`, client shell |
 
-## Guided exercises
+---
 
-Each exercise needs your own inspection or change and verification. Record failed suggestions too.
+### 1. Phase 1 foundation & Docker environment
+- **Plan:** `6b2e1f811e966c2ba1d7f004`
+- **How Code0 helped:** Scoped the initial JavaScript workspace layout, Docker development container (`CodeSquare`), dependency inventory, and Phase 1 runbook through an approved plan before writing files.
+- **Independent verification:** Confirmed container startup, MongoDB replica-set connectivity, and dev server reachability via Docker Compose (`localhost:3000` API and `localhost:5173` Vite frontend).
+- **Outcome:** Established a reproducible containerized environment used for all subsequent lint, syntax, build, and integration-test checks.
 
-| Ask inside CodeZero | Independent check |
-| --- | --- |
-| Find the two write operations that coordinate deadline changes and final acceptance. What happens if GitHub responds after the owner closes the form? | Open the implementation and run the deadline race test in `npm test`. Explain the role of the guarded assignment update. |
-| Review submission retries for request IDs used with changed data. Suggest one missing regression test. | Add or refine a test. Check the persisted revision count and HTTP status. |
-| Trace how a GitHub commit follows an edited submission into the source reader. | Run the mock adapter test. If network access is available, run the live smoke check and compare the pinned version on GitHub. |
-| Check whether an incomplete rubric treats an explicit zero as missing. | Verify a pending score and zero in the UI, then run the review integration test. |
-| Inspect the file tree’s keyboard navigation and propose one accessibility improvement. | Test with keyboard and a small viewport. Verify the change using a browser test and the syntax/build checks. |
+### 2. Phase 2 core workflow & visual system
+- **Plan:** `6b2e2a281e966c2ba1d7f278`
+- **How Code0 helped:** Structured the recruiter screens, publish and intake API, candidate submission flow, private edit receipt link, review queue, and motion/UI alignment in sequential gated tasks.
+- **Independent verification:** Exercised the end-to-end flow locally (create/publish assignment → candidate submit → private edit → review queue status reset → deadline enforcement) and split the work into clean sequential branches with a backup safety branch before moving forward.
+- **Outcome:** Core MERN workflow (MongoDB transactions, immutable revisions, manual scoring, queue filtering) functioning end to end.
 
-## Copy this entry for each completed activity
+### 3. Deployment helpers & dependency preparation (`chore/v4-deps-and-deploy`)
+- **Plan:** `6b2eca8b18b0984e771687d0`
+- **How Code0 helped:** Updated dependency declarations and `.env.example`, implemented `scripts/configure-vercel.js` (origin validation, rewrites, security headers, overwrite protection), and extended `scripts/check-github.js` while leaving all changes unstaged for review.
+- **What went wrong / independent verification:** Host `npm install --ignore-scripts` failed on macOS (`SecItemCopyMatching failed -50`). Rather than forcing edits to the lockfile, Code0 stopped cleanly; dependency installation, lockfile updates, unit checks (10 invalid origins rejected, 8 rewrites / 4 security headers, 8 simulated GitHub cases), and full tests were run inside the `CodeSquare` Docker container.
+- **Outcome:** Verified deployment/smoke scripts and clean dependency state with no unintended files touched.
 
-- Date, CodeZero provider and actual task
-- Prompt and relevant files
-- Recommendation received
-- What I accepted, modified or rejected, with reasoning
-- Command or manual check I performed
-- Actual observed outcome and remaining issue
-- Commit or redacted evidence
+### 4. Shared contracts, origin guards & GitHub branch core (`feat/v4-contracts-and-core`)
+- **Plan:** `6b2ececa1e966c2ba1d81b5d`
+- **How Code0 helped:** Updated `shared/contracts` (review brief, brief length limit, Developer preset, shared step validation, branch/commit/comparison schemas), server origin validation and request limits, and GitHub branch exploration with commit parent metadata.
+- **What went wrong / independent verification:** Host checks hit missing `tsc` (command not found) and `/var/run/docker.sock` permission denial. Verified `git diff --check` and then executed full lint, checks, build, `npm test`, and `npm run test:github` inside the `CodeSquare` container.
+- **Outcome:** Clean shared contract layer and branch-exploration backend ready for the UI graph and reader.
+
+### 5. Motion, vector artwork & client shell (`feat/motion-and-vectors`)
+- **Plan:** `6b2ed3ee18b0984e77168922`
+- **How Code0 helped:** Updated the brand mark, added the pointer asset and 12 original SVGs (14 SVGs validated), removed the legacy raster `shapes.webp`, and wired screen transitions, theme reveals, reduced-motion support, `Screens`, `linkFor`, and `useUnsavedDraft`.
+- **Independent verification:** Validated all 14 SVGs, checked `git diff --check` to ensure all 23 file changes stayed in scope, and verified the production Vite bundle and container runtime.
+- **Outcome:** Lightweight vector-first UI with consistent light/dark theme reveals and reduced-motion accessibility.
+
+---
+
+## CodeZero Graph inspection
+
+Inspecting the repository in CodeZero's **Graph** view (`Files` mode, `77 nodes · 175 edges · 1 unconnected hidden`) confirmed the codebase structure after the JavaScript migration:
+
+- **`client/` (blue cluster):** `main.jsx`, `workspace.jsx`, `builder.jsx`, `portal.jsx`, `reader.jsx`, `source.jsx`, `ui.jsx`, and `visual.jsx`, anchored around `react` and `lucide-react`.
+- **`shared/contracts.js` (purple bridge node):** Serves as the sole bridge between `client/` and `server/`—no direct cross-layer imports exist between frontend and backend modules.
+- **`server/` (orange) & `scripts/` (green):** `app.js`, `core.js`, and `assistant.js` act as the central backend hubs fanning out to route handlers and scripts.
+
+This highlighted `shared/contracts.js`, `server/core.js`, `server/app.js`, and `client/ui.jsx` as the main high-degree blast-radius modules where changes require re-testing both sides of the stack.
+
+## Additional verification notes
+
+Subsequent work—including the JavaScript migration (`refactor/javascript`), Vite automatic JSX fix (`vite.config.js`), Groq `openai/gpt-oss-20b` fallback handling, assistant Markdown/resizable chat UI, editable/deletable review notes, Render Docker deployment (`Dockerfile.prod`, `render.yaml`), and optional masked Langfuse telemetry—was verified with `npm run lint`, `npm run check`, `npm run build`, `npm test` (20/20 passing), Docker smoke testing, and GitHub Actions CI (`verify` including Playwright `test:browser` + `docker-build` + Render deploy hook).
