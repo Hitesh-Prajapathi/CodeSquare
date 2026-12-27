@@ -11,6 +11,14 @@ MERN (JavaScript) platform for collecting technical assignments and reviewing th
 
 [Watch on YouTube (6 min walkthrough)](https://youtu.be/ClJk1ifKgG4)
 
+### Try the live app (recruiter demo access)
+
+- **URL:** https://codesquare-wqd4.onrender.com *(free-tier host may take ~30–50 s to wake on first load)*
+- **Email:** `demo-reviewer@codesquare.dev`
+- **Password:** `abcd1234567890`
+
+The workspace is preloaded with sample assignments and submissions—including CodeSquare's own public repository—so you can test pinned-commit code review, live branch switching, commit graphs, editable/deletable line notes, rubric scoring, XLSX export, and the Groq review assistant right away. *(Shared sandbox account; please leave sample entries intact for other reviewers, or create a draft to test the builder.)*
+
 ## Features
 
 - **Assignment builder:** Reuse drafts, attach a PDF/HTTPS brief, publish a static HTML/CSS brief (DOMPurify-sanitized), or share a form-only link with configurable fields, questions, and a 100-point rubric.
