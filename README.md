@@ -3,7 +3,7 @@
 MERN (JavaScript) platform for collecting technical assignments and reviewing the exact Git commit submitted.
 
 **Live:** https://codesquare-wqd4.onrender.com  
-**Docs:** [Interface](docs/interface.md) · [Engineering](docs/engineering.md) · [Review tools](docs/review-tools.md) · [Code0 log](docs/code0-usage.md)
+**Docs:** [Interface](docs/interface.md) · [Engineering](docs/engineering.md) · [Review tools](docs/review-tools.md) · [Code0 log](docs/code0-usage.md).  
 [Note: If the live link says 504 bad gateway error, please do close the page and relaod the site. As it is deployed on Render on a free plan, the startup of the deployed services requires a trigger and may sometimes end up showing a bad gateway error for the same.]
 ## Demo
 
